@@ -36,7 +36,7 @@ jobs:
         run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
 
       - name: Judge the contract
-        uses: Smana/maku/.github/actions/test-contract@e52a38ecef9d648272586a843d9dcf942edfb751 # v0.56.0
+        uses: Smana/maku/.github/actions/test-contract@5b6defcbb0229f5ead4b278e9922d9e4e6424e2c # v0.58.1
         with:
           base: ${{ github.event.pull_request.base.sha }}
           head: ${{ github.event.pull_request.head.sha }}
