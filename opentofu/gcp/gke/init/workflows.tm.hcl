@@ -423,7 +423,7 @@ script "preview" {
         ${global.provisioner} init
         ${global.provisioner} validate
         trivy config --exit-code=1 --ignorefile=./.trivyignore.yaml .
-        # After a teardown the three custom roles plan as creates; deploy imports them (adopt-custom-roles.sh).
+        # After a teardown the custom roles plan as creates; deploy imports them (adopt-custom-roles.sh).
         ${global.provisioner} plan -out=out.tfplan -var-file=variables.tfvars
       BASH
       ],
@@ -472,7 +472,7 @@ script "destroy" {
         # would let the cluster destroy delete the roles and burn their IDs.
         in_state="$(${global.provisioner} state list)"
         keep=()
-        for addr in google_project_iam_custom_role.crossplane_dns google_project_iam_custom_role.crossplane_storage google_project_iam_custom_role.crossplane_role_reader; do
+        for addr in google_project_iam_custom_role.crossplane_dns google_project_iam_custom_role.crossplane_storage google_project_iam_custom_role.crossplane_role_reader google_project_iam_custom_role.vertex_predict; do
           if grep -qxF "$addr" <<<"$in_state"; then keep+=("$addr"); fi
         done
         if [ "$${#keep[@]}" -gt 0 ]; then
@@ -742,7 +742,7 @@ script "drift" "reconcile" {
       ["bash", "-c", <<-BASH
         ${global.cloud_gate}
         set -euo pipefail
-        # After a teardown the three custom roles plan as creates that fail here; run deploy, which imports them (adopt-custom-roles.sh).
+        # After a teardown the custom roles plan as creates that fail here; run deploy, which imports them (adopt-custom-roles.sh).
         ${global.provisioner} apply -input=false -auto-approve -lock-timeout=5m -var-file=variables.tfvars drift.tfplan
       BASH
       ],

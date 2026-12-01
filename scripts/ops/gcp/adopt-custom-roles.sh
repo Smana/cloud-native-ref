@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Adopt gke/init's three custom IAM roles when they already exist.
+# Adopt gke/init's custom IAM roles when they already exist.
 #
 # WHY: GCP reserves a deleted custom role's ID for 37 days and can undelete it
 # for 7 only, so a rebuild within 37 days of a teardown that deleted the roles
@@ -30,6 +30,7 @@ ROLES=(
   "google_project_iam_custom_role.crossplane_dns=xplane_dns_editor"
   "google_project_iam_custom_role.crossplane_storage=xplane_storage_admin"
   "google_project_iam_custom_role.crossplane_role_reader=xplane_role_reader"
+  "google_project_iam_custom_role.vertex_predict=xplane_vertex_predict"
 )
 
 err="$(mktemp)"

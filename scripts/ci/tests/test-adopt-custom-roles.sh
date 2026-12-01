@@ -29,7 +29,7 @@ EOF
 cat >"$T/bin/tofu" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
-  state) printf '%s\n' module.gke.google_container_cluster.primary ;;
+  state) printf '%s\n' module.gke.google_container_cluster.primary google_project_iam_custom_role.vertex_predict ;;
   import) echo "\$*" >>"$T/imports" ;;
 esac
 EOF
@@ -50,6 +50,7 @@ fails=0
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; fails=1; fi; }
 check "exit 0" '[ "$rc" -eq 0 ]'
 check "the live dns role is imported" 'grep -q "import -var-file=variables.tfvars google_project_iam_custom_role.crossplane_dns projects/ogenki-435905/roles/xplane_dns_editor_v3" "$T/imports"'
+check "the in-state vertex role is left alone" 'grep -q "\[ok     \] google_project_iam_custom_role\.vertex_predict is in state" <<<"$out"'
 check "exactly one import" '[ "$(wc -l <"$T/imports")" -eq 1 ]'
 check "the soft-deleted storage role is reported" 'grep -q "\[deleted\].*xplane_storage_admin_v3" <<<"$out"'
 check "the absent reader role is left to the apply" 'grep -q "\[absent \].*xplane_role_reader_v3" <<<"$out"'

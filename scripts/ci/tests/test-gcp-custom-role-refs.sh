@@ -40,5 +40,33 @@ for v in gcp_project_id gcp_vertex_wif_audience; do
   grep -q "\"$v\"" "$ROOT/scripts/ci/flux-schema/render-bundle.py" \
     || { echo "FAIL render-bundle.py's fixture has no $v"; fails=$((fails + 1)); }
 done
+# Every custom role in iam.tf must be kept out of teardown (workflows.tm.hcl)
+# and re-adopted on deploy (adopt-custom-roles.sh); omitting one soft-deletes
+# the role ID for 37 days and breaks cross-stack consumers like aws-gcp-federation.
+role_pairs="$(awk '
+  /^resource "google_project_iam_custom_role" "/ {
+    split($0, a, "\"")
+    name = a[4]
+  }
+  name && /^[[:space:]]*role_id[[:space:]]*=/ {
+    split($0, a, "\"")
+    id = a[2]
+    sub(/\$\{var\.custom_role_suffix\}$/, "", id)
+    printf "%s=%s\n", name, id
+    name = ""
+  }
+' "$ROOT/opentofu/gcp/gke/init/iam.tf")"
+expected_roles="$(grep -cE '^[[:space:]]*role_id[[:space:]]*=' "$ROOT/opentofu/gcp/gke/init/iam.tf")"
+parsed_roles="$(printf '%s\n' "$role_pairs" | grep -c '=')"
+[ "$parsed_roles" -eq "$expected_roles" ] \
+  || { echo "FAIL parsed ${parsed_roles} custom role(s) from iam.tf, expected ${expected_roles}"; fails=$((fails + 1)); }
+while IFS='=' read -r name prefix; do
+  [ -n "$name" ] || continue
+  addr="google_project_iam_custom_role.${name}"
+  grep -qE "for addr in (.*[[:space:]])?${addr}([[:space:]]|;|\$)" "$ROOT/opentofu/gcp/gke/init/workflows.tm.hcl" \
+    || { echo "FAIL workflows.tm.hcl destroy keep-list omits ${addr}"; fails=$((fails + 1)); }
+  grep -qF "\"${addr}=${prefix}\"" "$ROOT/scripts/ops/gcp/adopt-custom-roles.sh" \
+    || { echo "FAIL adopt-custom-roles.sh omits ${addr}=${prefix}"; fails=$((fails + 1)); }
+done <<<"$role_pairs"
 [ "$fails" -eq 0 ] || exit 1
 echo PASS
