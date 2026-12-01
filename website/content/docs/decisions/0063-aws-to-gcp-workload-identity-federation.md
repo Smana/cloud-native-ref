@@ -3,10 +3,10 @@ title: aws-0 reaches Vertex AI through Workload Identity Federation on an AWS ro
 linkTitle: 0063 · AWS-to-GCP workload identity federation
 weight: 630
 description: The model gateway on aws-0 calls Gemini on Vertex AI as its EKS Pod Identity role, trusted by a GCP Workload Identity Federation pool of type AWS, with a loopback sidecar handing Pod Identity credentials to Google's client library. No Google key exists anywhere.
-lastVerified: 2026-11-26
+lastVerified: 2026-12-01
 ---
 
-**Status**: Proposed
+**Status**: Accepted
 **Date**: 2026-11-26
 **Deciders**: Platform Team
 **Related Design**: `docs/superpowers/specs/2026-11-26-aws-vertex-federation-design.md` (design
