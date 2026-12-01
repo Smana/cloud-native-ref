@@ -521,6 +521,36 @@ with tempfile.TemporaryDirectory() as cache:
         tgz, error = rb.cached_oci_chart("oci://r/f", version, cache, run, lambda _: None)
         check(f"range or absent pin {version!r}: left to helm", (tgz, error) == (None, None) and not calls)
 
+JWT_EXPIRED = "Error: failed to fetch https://github.com/oauth2-proxy/manifests/releases/download/oauth2-proxy-10.7.1/oauth2-proxy-10.7.1.tgz : 618 jwt:expired"
+with tempfile.TemporaryDirectory() as cache:
+    run, calls = fake_helm([None])
+    tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", "10.7.1", cache, run, lambda _: None)
+    check("http exact version: pulled once into the cache", error is None and tgz and pathlib.Path(tgz).exists()
+          and calls[0][:7] == [rb.HELM_BIN, "pull", "oauth2-proxy", "--repo", "https://oauth2-proxy.github.io/manifests", "--version", "10.7.1"],
+          f"{tgz!r} {error!r} {calls!r}")
+    again, _ = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", "10.7.1", cache, run, lambda _: None)
+    check("http cache hit: no download", again == tgz and len(calls) == 1, f"{calls!r}")
+
+    run, calls = fake_helm([JWT_EXPIRED, None])
+    slept = []
+    tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", "10.7.4", cache, run, slept.append)
+    check("http 618 jwt:expired: retried after a pause, then cached", error is None and tgz and len(calls) == 2 and slept == [2],
+          f"{error!r} {calls!r} {slept!r}")
+
+    run, calls = fake_helm([JWT_EXPIRED] * (len(rb.HTTP_RETRY_DELAYS) + 1))
+    tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", "10.7.5", cache, run, lambda _: None)
+    check("http 618 exhausted: fails loudly", tgz is None and "618" in (error or "") and len(calls) == len(rb.HTTP_RETRY_DELAYS) + 1,
+          f"{error!r} {len(calls)}")
+
+    run, calls = fake_helm(["Error: chart not found"])
+    tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", "10.7.6", cache, run, lambda _: None)
+    check("http other errors: no retry", tgz is None and len(calls) == 1 and "not found" in error, f"{error!r}")
+
+    run, calls = fake_helm([])
+    for version in (">=10.0.0", None, "10.x"):
+        tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", version, cache, run, lambda _: None)
+        check(f"http range or absent pin {version!r}: left to helm", (tgz, error) == (None, None) and not calls)
+
 print()
 if FAILURES:
     print(f"FAIL: {len(FAILURES)} case(s): {', '.join(FAILURES)}", file=sys.stderr)

@@ -685,11 +685,28 @@ def render_overlay(overlay, outdir):
 
 # `helm template oci://…` resolves the manifest against the registry on every run, even when the
 # tarball is cached, and public ECR meters anonymous pulls per source IP — shared by every tenant of
-# a GitHub-hosted runner — so CI went red on a 429 nobody here caused (#2356). An exactly pinned chart
-# is immutable: pull it once into the CI-cached helm dir and render the tarball.
-OCI_CHART_CACHE = pathlib.Path(os.environ.get("HELM_CACHE_HOME", pathlib.Path.home() / ".cache/helm")) / "oci-charts"
+# a GitHub-hosted runner — so CI went red on a 429 nobody here caused (#2356). `helm template --repo`
+# similarly downloads HTTP chart tarballs fresh on every overlay render, hitting GitHub's release-asset
+# CDN (`618 jwt:expired` on stale cached redirects). An exactly pinned chart is immutable: pull it
+# once into the CI-cached helm dir (retrying transient CDN/rate-limit errors) and render the tarball.
+_HELM_CACHE_ROOT = pathlib.Path(os.environ.get("HELM_CACHE_HOME", pathlib.Path.home() / ".cache/helm"))
+OCI_CHART_CACHE = _HELM_CACHE_ROOT / "oci-charts"
+HTTP_CHART_CACHE = _HELM_CACHE_ROOT / "http-charts"
 EXACT_VERSION_RE = re.compile(r"^v?\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$")
 RETRY_DELAYS = (20, 60)
+HTTP_RETRY_DELAYS = (2, 5, 15, 30)
+
+
+def _transient_helm_error(stderr):
+    """Errors from upstream registries/CDNs worth retrying: ECR 429 and GitHub Releases 618 jwt:expired."""
+    return any(tok in stderr for tok in ("429", "toomanyrequests", "618", "jwt:expired"))
+
+
+def _store_tgz_atomic(src, dest):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.parent / f".{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    shutil.copy2(str(src), tmp)
+    os.replace(tmp, dest)
 
 
 def cached_oci_chart(chart_path, version, cache_dir=OCI_CHART_CACHE, run=subprocess.run, sleep=time.sleep):
@@ -707,11 +724,30 @@ def cached_oci_chart(chart_path, version, cache_dir=OCI_CHART_CACHE, run=subproc
             result = run(cmd + ["--destination", dest], capture_output=True, text=True, timeout=300)
             pulled = list(pathlib.Path(dest).glob("*.tgz"))
             if result.returncode == 0 and len(pulled) == 1:
-                tgz.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(pulled[0]), tgz)
+                _store_tgz_atomic(pulled[0], tgz)
                 return str(tgz), None
-        throttled = "429" in result.stderr or "toomanyrequests" in result.stderr
-        if delay is None or not throttled:
+        if delay is None or not _transient_helm_error(result.stderr):
+            return None, _last_line(result, "helm pull failed")
+        sleep(delay)
+
+
+def cached_http_chart(repo_url, chart, version, cache_dir=HTTP_CHART_CACHE, run=subprocess.run, sleep=time.sleep):
+    """(tgz, error) for an exactly pinned HTTP chart. (None, None) when the pin is a range or absent."""
+    if not (version and EXACT_VERSION_RE.match(version)):
+        return None, None
+    key = re.sub(r"[^A-Za-z0-9._-]", "_", f"{repo_url.rstrip('/')}/{chart}@{version}")
+    tgz = pathlib.Path(cache_dir) / f"{key}.tgz"
+    if tgz.exists():
+        return str(tgz), None
+    cmd = [HELM_BIN, "pull", chart, "--repo", repo_url, "--version", version]
+    for delay in (*HTTP_RETRY_DELAYS, None):
+        with tempfile.TemporaryDirectory() as dest:
+            result = run(cmd + ["--destination", dest], capture_output=True, text=True, timeout=300)
+            pulled = list(pathlib.Path(dest).glob("*.tgz"))
+            if result.returncode == 0 and len(pulled) == 1:
+                _store_tgz_atomic(pulled[0], tgz)
+                return str(tgz), None
+        if delay is None or not _transient_helm_error(result.stderr):
             return None, _last_line(result, "helm pull failed")
         sleep(delay)
 
@@ -954,9 +990,17 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
         else:
             chart_path = f"{url.rstrip('/')}/{chart}" if is_oci else chart
 
+        tgz = None
         if is_oci and not is_git:
             with _repo_lock(url):
                 tgz, pull_error = cached_oci_chart(chart_path, version)
+            if pull_error:
+                return f"HelmRelease/{namespace}/{meta['name']}: {pull_error}"
+            if tgz:
+                chart_path, version = tgz, None
+        elif not is_git and not via_ref:
+            with _repo_lock(url):
+                tgz, pull_error = cached_http_chart(url, chart, version)
             if pull_error:
                 return f"HelmRelease/{namespace}/{meta['name']}: {pull_error}"
             if tgz:
@@ -970,7 +1014,7 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
             "--skip-tests",
             "--kube-version", KUBE_VERSION,
         ]
-        if not is_oci and not is_git:
+        if not is_oci and not is_git and not tgz:
             cmd += ["--repo", url]
         if version and not is_git:
             # `version` may be a semver RANGE from an OCIRepository ref (e.g.
@@ -981,10 +1025,14 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
             # the cluster's. Exact pins (tag / exact semver) are unaffected.
             cmd += ["--version", version]
 
-        # Local git checkouts touch no shared helm cache - no lock needed.
-        lock = contextlib.nullcontext() if is_git else _repo_lock(url)
+        # Local git checkouts and cached tarballs touch no shared helm cache - no lock needed.
+        lock = contextlib.nullcontext() if (is_git or tgz) else _repo_lock(url)
         with lock:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            for delay in (*HTTP_RETRY_DELAYS, None):
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                if result.returncode == 0 or delay is None or not _transient_helm_error(result.stderr):
+                    break
+                time.sleep(delay)
     finally:
         os.unlink(values_file)
         if git_clone_dir:
