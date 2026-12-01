@@ -8,9 +8,8 @@
 # gcp-0. Added on evidence, same as provider-cloudplatform.yaml — this branch
 # is that evidence.
 #
-# Version tracks the AWS providers and provider-gcp-cloudplatform (v2.6.0).
-# They share the crossplane-contrib release train, so a split would mean two
-# upgrade cadences for one controller.
+# Keep this version aligned with provider-gcp-cloudplatform; AWS versions are
+# pinned independently because the families use different release numbers.
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
