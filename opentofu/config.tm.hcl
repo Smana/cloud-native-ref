@@ -53,10 +53,9 @@ globals {
   #
   # Enforced by ./scripts/ci/validate-idp-topology.sh.
   #
-  # "gcp" again since 2026-11-25 (also 2026-10-17 and 2026-11-11): aws-0 is torn down and gcp-0 runs alone, restoring
-  # its own directory from the zitadel-20261114-b7ee8335 seed (ADR-0027: a GCP-only
-  # platform makes GCP primary).
-  primary_cloud = "gcp"
+  # "aws" again since 2026-12-01: aws-0 is the live cluster and gcp-0 is torn
+  # down. aws-0 hosts ZITADEL, restored from the zitadel-pre-destroy alias.
+  primary_cloud = "aws"
 
   # Whether the GCP lane hosts the identity provider, derived once rather than
   # compared at each call site. Five sites need it -- deploy, preview, destroy
