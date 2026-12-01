@@ -32,7 +32,8 @@ head_pid=$!
   cd /tmp/base
   # A base from after AI split S3 gitignores the AI paths: render it with its own pin's artifact.
   if [ -x scripts/ci/ai-overlay.sh ]; then scripts/ci/ai-overlay.sh; fi
-  HELM_REPOSITORY_CACHE=/tmp/helm-cache-base/repository \
+  HELM_CACHE_HOME=/tmp/helm-cache-base \
+    HELM_REPOSITORY_CACHE=/tmp/helm-cache-base/repository \
     python3 scripts/ci/flux-schema/render-bundle.py /tmp/base/.bundle-base
 ) &
 base_pid=$!
