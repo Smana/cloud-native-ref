@@ -48,7 +48,11 @@ for n, s1 in enumerate(s1_jobs, 1):
     before(s1, "adopt-custom-roles.sh", "apply -auto-approve",
            f"stage1-cluster job {n} adopts the kept custom roles before its apply")
 confirm = job_body(TEXT, "confirm")
-for addr in ("crossplane_dns", "crossplane_storage", "crossplane_role_reader"):
+iam_text = (ROOT / "opentofu/gcp/gke/init/iam.tf").read_text()
+custom_roles = re.findall(r'^resource\s+"google_project_iam_custom_role"\s+"([^"]+)"', iam_text, re.M)
+if len(custom_roles) < 4:
+    fails.append(f"expected at least 4 custom roles in iam.tf, found {len(custom_roles)}")
+for addr in custom_roles:
     if f"google_project_iam_custom_role.{addr}" not in confirm or "state rm" not in confirm:
         fails.append(f"the destroy keeps google_project_iam_custom_role.{addr} out of the teardown")
 # A swallowed state rm (lock, backend, auth) lets the cluster destroy delete the
