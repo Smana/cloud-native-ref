@@ -52,6 +52,6 @@ verify_tool_pins() {
   [ "${TM_SKIP_TOOL_PIN_CHECK:-false}" != "true" ] || return 0
   local rc=0
   _check_tool_pin tofu tofu 'opentofu' || rc=1
-  _check_tool_pin terramate terramate '"ubi:terramate-io/terramate"' || rc=1
+  _check_tool_pin terramate terramate '"github:terramate-io/terramate"' || rc=1
   return "$rc"
 }

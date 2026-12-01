@@ -11,7 +11,7 @@ f() { echo "FAIL $*"; fails=1; }
 cat >"$T/mise.toml" <<'EOF2'
 [tools]
 opentofu = "1.13.2"
-"ubi:terramate-io/terramate" = "0.17.3"
+"github:terramate-io/terramate" = "0.17.3"
 EOF2
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$T/bin/$1"; chmod +x "$T/bin/$1"; }
 
@@ -41,7 +41,7 @@ out="$(run TM_SKIP_TOOL_PIN_CHECK=true)"; rc=$?
 [ "$rc" -eq 0 ] || f "TM_SKIP_TOOL_PIN_CHECK=true must bypass, got rc=$rc"
 
 # The real pins are readable (a renamed key must not turn the check into a no-op).
-out="$(env -u TM_MISE_TOML PATH="$T/bin:$PATH" bash -c ". '$ROOT/scripts/lib/tool-pins.sh'; _tool_pin opentofu; _tool_pin '\"ubi:terramate-io/terramate\"'")"
+out="$(env -u TM_MISE_TOML PATH="$T/bin:$PATH" bash -c ". '$ROOT/scripts/lib/tool-pins.sh'; _tool_pin opentofu; _tool_pin '\"github:terramate-io/terramate\"'")"
 [ "$(wc -l <<<"$out")" -eq 2 ] || f "mise.toml pins not found: $out"
 
 # Both entry points call it.
