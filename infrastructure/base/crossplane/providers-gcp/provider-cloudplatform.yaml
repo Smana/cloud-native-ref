@@ -9,8 +9,8 @@
 # that evidence. Keep adding providers one per service, the way the AWS side
 # does — the family package pulls in only what is declared.
 #
-# Version tracks the AWS providers (v2.9.0). They share the crossplane-contrib
-# release train, so a split would mean two upgrade cadences for one controller.
+# Keep the GCP provider family members on the same version; AWS versions are
+# pinned independently because the families use different release numbers.
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
