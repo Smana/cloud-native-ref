@@ -1,6 +1,6 @@
 # Gemini on Vertex AI from aws-0: keyless, through Workload Identity Federation
 
-**Date:** 2026-11-26 · **Status:** design and offline build; no live proof (aws-0 is torn down) ·
+**Date:** 2026-11-26 · **Status:** live-proven on aws-0 (2026-12-01; direct principalSet verified, 8/8 70m token refresh passed) ·
 **Decision:** ADR-0063 (`website/content/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md`) ·
 **Builds on:** ai-native-ref's Gemini design (`docs/superpowers/specs/2026-11-25-gemini-provider-design.md`,
 G1 to G3), this repository's `xplane_vertex_predict` role (#2925)
@@ -120,7 +120,7 @@ controller's public aliases gain `gemini-standard` and `gemini-light` as on gcp-
 
 ## Open questions
 
-1. **Vertex AI and federated principals.** Direct resource access is documented for Vertex AI
+1. **Vertex AI and federated principals (Resolved 2026-12-01).** Direct resource access is verified live on aws-0 (HTTP 200 on `gemini-4-neon` and `gemini-4-hydrogen`, vision, implicit caching, and 8/8 calls across the 1-hour Google token refresh boundary with zero GCP service account impersonation). Originally: direct resource access is documented for Vertex AI
    prediction, and gcp-0's Workload Identity principal is the same kind. If the live call answers
    403 `PERMISSION_DENIED` naming the federated principal rather than the permission, the
    fallback is a service account the principalSet impersonates
