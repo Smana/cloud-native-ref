@@ -3,8 +3,27 @@
   "target": "branch",
   "enforcement": "active",
   "conditions": {
-    "ref_name": {"include": ["refs/heads/main", "refs/heads/revert-*", "refs/heads/revert-*/**"], "exclude": []}
+    "ref_name": {
+      "include": [
+        "refs/heads/main",
+        "refs/heads/revert-*",
+        "refs/heads/revert-*/**",
+        "refs/heads/maku/codify-*",
+        "refs/heads/factory/promote-*"
+      ],
+      "exclude": []
+    }
   },
-  "rules": [{"type": "creation"}, {"type": "update"}, {"type": "deletion"}],
+  "rules": [
+    {
+      "type": "creation"
+    },
+    {
+      "type": "update"
+    },
+    {
+      "type": "deletion"
+    }
+  ],
   "bypass_actors": []
 }
