@@ -8,7 +8,8 @@
 # condition, the three rule types and the bypass list (OD-7), identical in both.
 # A body with `evaluate` or `disabled` enforcement is audit-only: the agents' App
 # could merge, or push a tag that a `tags:` workflow fires on. The split source
-# (R16) leaves main and the revert branches to agent-merge, and refuses to apply
+# (R16) leaves main, the revert branches and the merger App's codify and promote
+# branches to agent-merge, and refuses to apply
 # until that ruleset exists. No test contacts GitHub.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,7 +54,7 @@ posts() { grep -c '^api --method POST repos/Smana/demo/rulesets ' "$STUB_LOG"; }
 # $1 labels the run; $2 is the exact bypass list both bodies must carry.
 check_bodies() {
   jq -e '.target == "branch"' "$branches" >/dev/null 2>&1 || fail "$1: agent-branches targets branches"
-  jq -e '.conditions.ref_name == {"include":["~ALL"],"exclude":["refs/heads/agent/**","refs/heads/main","refs/heads/revert-*","refs/heads/revert-*/**"]}' "$branches" >/dev/null 2>&1 || fail "$1: confines everyone else to agent/**, leaving main and the revert branches to agent-merge"
+  jq -e '.conditions.ref_name == {"include":["~ALL"],"exclude":["refs/heads/agent/**","refs/heads/main","refs/heads/revert-*","refs/heads/revert-*/**","refs/heads/maku/codify-*","refs/heads/factory/promote-*"]}' "$branches" >/dev/null 2>&1 || fail "$1: confines everyone else to agent/**, leaving main, the revert, codify and promote branches to agent-merge"
   jq -e '.target == "tag"' "$tags" >/dev/null 2>&1 || fail "$1: agent-tags targets tags"
   jq -e '.conditions.ref_name == {"include":["~ALL"],"exclude":[]}' "$tags" >/dev/null 2>&1 || fail "$1: agent-tags covers every tag"
   for b in "$branches" "$tags"; do

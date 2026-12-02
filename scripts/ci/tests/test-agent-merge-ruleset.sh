@@ -2,7 +2,8 @@
 # requires: jq
 #
 # scripts/ops/github/agent-merge-ruleset.sh against a PATH-stubbed gh: the merge ruleset
-# (SP3 R16; owner, 2026-09-27) covers main and the revert branches, active, restricting
+# (SP3 R16; owner, 2026-09-27) covers main, the revert branches and the merger App's
+# maku/codify-* and factory/promote-* branches, active, restricting
 # creation, update and deletion, bypassed only by the human roles, Renovate and the merger
 # App — the factory's App and the agents' App are on no list. No test contacts GitHub.
 set -uo pipefail
@@ -30,7 +31,7 @@ MERGER_APP_SLUG="" bash "$SUBJECT" Smana/demo >/dev/null 2>&1 && fail "refuses w
 echo '[]' >"$tmp/list"
 MERGER_APP_SLUG=ogenki-agent-merger bash "$SUBJECT" Smana/demo >/dev/null 2>&1 || fail "creates"
 jq -e '.name == "agent-merge" and .enforcement == "active" and .target == "branch"' "$tmp/body" >/dev/null || fail "active branch ruleset"
-jq -e '.conditions.ref_name == {"include":["refs/heads/main","refs/heads/revert-*","refs/heads/revert-*/**"],"exclude":[]}' "$tmp/body" >/dev/null || fail "main and the revert branches, slash included"
+jq -e '.conditions.ref_name == {"include":["refs/heads/main","refs/heads/revert-*","refs/heads/revert-*/**","refs/heads/maku/codify-*","refs/heads/factory/promote-*"],"exclude":[]}' "$tmp/body" >/dev/null || fail "main, the revert branches (slash included), and the codify and promote branches"
 jq -e '[.rules[].type] == ["creation","update","deletion"]' "$tmp/body" >/dev/null || fail "creation, update, deletion"
 jq -e '.bypass_actors == [{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"},{"actor_id":2,"actor_type":"RepositoryRole","bypass_mode":"always"},{"actor_id":4,"actor_type":"RepositoryRole","bypass_mode":"always"},{"actor_id":2740,"actor_type":"Integration","bypass_mode":"always"},{"actor_id":888,"actor_type":"Integration","bypass_mode":"always"}]' "$tmp/body" >/dev/null || fail "R16: the roles, Renovate and the merger, no other App"
 echo '[]' >"$tmp/list"
