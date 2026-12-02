@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.57.2 config/crd/maku.ogenki.io_routines.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.59.0 config/crd/maku.ogenki.io_routines.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the routine kind (maku.ogenki.io/v1alpha1) that the
 # agent-factory chart renders (its starter Routine catalog); the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -128,12 +128,14 @@ spec:
                   probe.
                 properties:
                   kind:
-                    description: Kind is none, actions-findings, dead-links, or renovate-red.
+                    description: Kind is none, actions-findings, dead-links, renovate-red,
+                      or issues.
                     enum:
                     - none
                     - actions-findings
                     - dead-links
                     - renovate-red
+                    - issues
                     maxLength: 32
                     type: string
                   maxFindings:
@@ -151,6 +153,11 @@ spec:
                 required:
                 - kind
                 type: object
+                x-kubernetes-validations:
+                - message: 'the issues probe files one task per issue: probe.maxFindings
+                    must be 1'
+                  rule: self.kind != 'issues' || !has(self.maxFindings) || self.maxFindings
+                    == 1
               probeArtifact:
                 maxLength: 128
                 type: string
@@ -159,6 +166,12 @@ spec:
                 type: string
               probeFile:
                 maxLength: 253
+                type: string
+              probeTitlePrefix:
+                description: |-
+                  ProbeTitlePrefix is what an issue's title starts with for the issues probe to work it; the
+                  text after it is the resource the issue names. Read by the issues probe only.
+                maxLength: 128
                 type: string
               probeWorkflow:
                 maxLength: 1024
