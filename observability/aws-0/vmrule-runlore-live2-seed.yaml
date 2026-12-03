@@ -16,6 +16,8 @@ spec:
           for: 5m
           labels:
             severity: critical
+            namespace: apps
+            deployment: podinfo
           annotations:
             summary: podinfo in apps has no available replica
             description: >-
