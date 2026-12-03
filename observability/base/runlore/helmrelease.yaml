@@ -532,8 +532,6 @@ spec:
           installation_id: 141652301
           private_key_env: GITHUB_APP_PRIVATE_KEY  # pragma: allowlist secret
       curate:
-        # TEMPORARY for the sre-loop drill: one sustained unresolved episode files the gap. Revert today.
-        recurrence_threshold: 1
         # The `Knowledge queue` issue on forge.kb_repo, linked by one Slack line (RK4). Rewritten at
         # each demo session's end by `lore curate queue-issue` (runbook 25): RunLore runs only in sessions.
         queue_issue:
