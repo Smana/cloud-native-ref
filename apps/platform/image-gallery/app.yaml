@@ -13,9 +13,10 @@ metadata:
 spec:
   image:
     repository: ghcr.io/smana/image-gallery
-    tag: "2.0.0" # move together with atlasSchema.ref below and apps/platform/image-gallery/loadgen.yaml
+    tag: "2.99.99-does-not-exist" # move together with atlasSchema.ref below and apps/platform/image-gallery/loadgen.yaml
     pullPolicy: IfNotPresent
   replicas: 2
+  deploymentStrategy: Recreate # sre-loop drill: temporary, removed on restore
   resources:
     requests:
       cpu: "500m"
