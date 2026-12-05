@@ -76,7 +76,7 @@ hugo-extended = "0.171.0"
 kustomize = "5.8.3"
 # ShellCheck for "Check the shell scripts" and an agent's sandbox checks (agent-platform v3 feature 3):
 # one pin for both, which the apt package was not.
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 
 # Task runner (taskfile.yaml). Pinned here rather than installed separately so
 # the jdx/mise-action already in the job that calls `task`
