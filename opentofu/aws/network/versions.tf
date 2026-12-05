@@ -4,7 +4,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "< 6.75.0"
+      version = "< 6.76.0"
     }
     random = {
       source  = "hashicorp/random"
