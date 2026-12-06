@@ -14,7 +14,7 @@ resources:
   # reaches the metadata server, and the identity. See the directory.
   # Off; RunLore's demo sessions run on aws-0 (RK15). The pins and the identity-provider CNP stay
   # in ./runlore, dormant, so turning it on is this one line.
-  - ./runlore
+  # - ./runlore
 
 # ../base/loggen is deliberately NOT listed (2026-08-30). It is a synthetic
 # log generator (2 replicas, ~1.7M lines/day) whose only purpose is demoing
