@@ -265,9 +265,9 @@ TM_CLOUD=gcp TF_VAR_flux_git_ref='refs/heads/my-branch' \
 
 ## Single sign-on
 
-`aws-0` hosts ZITADEL (AWS is the primary cloud), restored from the
-`zitadel-pre-destroy` alias, and `gcp-0` consumes it; the deploy's last job registers the
-Google IdP and the OIDC clients. The seed must be the directory's newest generation, or the stored
+`gcp-0` hosts ZITADEL (GCP is the primary cloud), restored from the
+`zitadel-20261127-609288c0` seed, and the deploy's last job registers the Google IdP and
+the OIDC clients. The seed must be the directory's newest generation, or the stored
 admin PAT and client ids no longer match it
 ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})). What is left by hand — granting yourself admin, the Google
 redirect URI, and a re-run when the deploy printed `[warn] … re-run it by hand` —
