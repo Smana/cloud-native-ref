@@ -17,6 +17,7 @@ spec:
   # TooManyLogs among them -- still arriving with an empty cluster.
   externalLabels:
     cluster: "${cluster_name}"
+  ruleNamespaceSelector: {}
   ruleSelector:
     matchLabels:
       vmlog: "true"
