@@ -76,26 +76,39 @@ else
     --certificate-oidc-issuer-regexp "$issuer" >/dev/null
 fi
 
-if [ -d "$OUT" ]; then
-  echo "==> Removing the previous overlay"
-  (cd "$OUT" && find . -type f -print0) | xargs -0 -r rm -f --
-  rm -rf "$OUT"
+stamp_file="$(git rev-parse --git-dir)/ai-overlay.pin"
+pin_stamp="${tag}@${digest}"
+cached_git=false
+if $from_git && [ -d "$OUT" ] && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file")" = "$pin_stamp" ]; then
+  cached_git=true
 fi
 
-mkdir -p "$OUT"
-if $from_git; then
-  echo "==> Cloning ${SOURCE} at ${tag} (unverified)"
-  src="$(mktemp -d)"
-  trap 'rm -rf "$src"' EXIT
-  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "$SOURCE" "$src"
-  for d in $ARTIFACT_DIRS; do
-    if [ -d "$src/$d" ]; then cp -a "$src/$d" "$OUT/"; fi
-  done
-  from="${tag} (git, unverified)"
+if ! $cached_git; then
+  if [ -d "$OUT" ]; then
+    echo "==> Removing the previous overlay"
+    (cd "$OUT" && find . -type f -print0) | xargs -0 -r rm -f --
+    rm -rf "$OUT"
+  fi
+  rm -f "$stamp_file"
+
+  mkdir -p "$OUT"
+  if $from_git; then
+    echo "==> Cloning ${SOURCE} at ${tag} (unverified)"
+    src="$(mktemp -d)"
+    trap 'rm -rf "$src"' EXIT
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "$SOURCE" "$src"
+    for d in $ARTIFACT_DIRS; do
+      if [ -d "$src/$d" ]; then cp -a "$src/$d" "$OUT/"; fi
+    done
+    printf '%s\n' "$pin_stamp" > "$stamp_file"
+    from="${tag} (git, unverified)"
+  else
+    echo "==> Pulling ${url}@${digest}"
+    flux pull artifact "${url}@${digest}" -o "$OUT" >/dev/null
+    from="$digest"
+  fi
 else
-  echo "==> Pulling ${url}@${digest}"
-  flux pull artifact "${url}@${digest}" -o "$OUT" >/dev/null
-  from="$digest"
+  from="${tag} (git, cached)"
 fi
 
 # Every file must land on an ignored path: anything else would overwrite a host file.

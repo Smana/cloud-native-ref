@@ -34,6 +34,13 @@ TOP = ('apps/', 'clusters/', 'container-images/', 'crds/', 'docs/', 'flux/',
 
 files = subprocess.run(['git', 'ls-files', 'website/content/*.md'],
                        capture_output=True, text=True).stdout.split()
+# Agent sandboxes sparse-exclude `.agents/skills/` (skip-worktree `S` bit), leaving
+# `.claude/skills -> ../.agents/skills` dangling. Normal checkouts and CI check everything.
+sparse_skills = any(
+    line.startswith('S ')
+    for line in subprocess.run(['git', 'ls-files', '-v', '.agents/skills'],
+                               capture_output=True, text=True).stdout.splitlines()
+)
 # Backticked spans only. Prose mentions without backticks are not claims about
 # the tree; treating them as such produces noise nobody acts on.
 span = re.compile(r'`([^`\n]+)`')
@@ -60,6 +67,11 @@ for f in files:
                     # never matches TOP and the check silently no-ops.
                     if (head + '/').startswith(TOP) and not os.path.exists(head):
                         print(f'{f}:{n}\t{head}/... (parent of a glob)')
+                    continue
+                if sparse_skills and (
+                    p.rstrip('/') in ('.agents/skills', '.claude/skills')
+                    or p.startswith(('.agents/skills/', '.claude/skills/'))
+                ):
                     continue
                 if not os.path.exists(p):
                     print(f'{f}:{n}\t{p}')
