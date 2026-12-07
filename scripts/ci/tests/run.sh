@@ -42,15 +42,34 @@ junit() { # junit <id> [skipped|failure]
 }
 [ "$#" -gt 0 ] || set -- "$TESTS"/test-*.sh "$TESTS"/test-*.py "$TESTS"/*/test-*.py
 
+suites=()
 for t in "$@"; do
   [ -e "$t" ] || continue
-  t="$(cd "$(dirname "$t")" && pwd)/$(basename "$t")"
-  id="${t#"$ROOT"/}"
+  suites+=("$(cd "$(dirname "$t")" && pwd)/$(basename "$t")")
+done
+
+# Zero suites is a wrong TESTS path or a broken glob, never a pass.
+if [ "${#suites[@]}" -eq 0 ]; then
+  echo "no suites found under $TESTS" >&2
+  exit 1
+fi
+
+jobs="${TESTS_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+if [ "$jobs" -gt 4 ]; then jobs=4; fi
+if [ "$jobs" -lt 1 ]; then jobs=1; fi
+
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+run_one() {
+  local idx="$1" t="$2" name interpreter missing tool out code
   case "$t" in
     "$TESTS"/test-*.sh) name="$(basename "$t" .sh)"; interpreter=bash ;;
     "$TESTS"/test-*.py) name="$(basename "$t" .py)"; interpreter=python3 ;;
     *)                  name="$(basename "$(dirname "$t")")/$(basename "$t" .py)"; interpreter=python3 ;;
   esac
+  printf '%s' "$name" >"$workdir/$idx.name"
+  printf '%s' "${t#"$ROOT"/}" >"$workdir/$idx.id"
 
   # First `# requires:` line only. Absent or empty means bash and jq (or, for a
   # .py suite, python3), which CI and every developer machine already have.
@@ -61,47 +80,76 @@ for t in "$@"; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
   if [ -n "$missing" ]; then
-    printf 'SKIP  %-42s missing:%s\n' "$name" "$missing"
-    junit "$id" skipped
-    skip=$((skip + 1))
-    continue
+    printf 'skip_missing' >"$workdir/$idx.status"
+    printf '%s' "$missing" >"$workdir/$idx.out"
+    printf '0' >"$workdir/$idx.secs"
+    return 0
   fi
 
   SECONDS=0
   out="$("$interpreter" "$t" 2>&1)"
   code=$?
+  printf '%d' "$SECONDS" >"$workdir/$idx.secs"
+  printf '%s' "$out" >"$workdir/$idx.out"
   if [ "$code" -eq 0 ]; then
-    printf 'PASS  %-42s (%ds)\n' "$name" "$SECONDS"
-    junit "$id"
-    pass=$((pass + 1))
+    printf 'pass' >"$workdir/$idx.status"
   elif [ "$code" -eq 77 ]; then
-    reason="${out##*$'\n'}"
-    printf 'SKIP  %-42s %s\n' "$name" "${reason:-no reason given}"
-    junit "$id" skipped
-    skip=$((skip + 1))
+    printf 'skip_77' >"$workdir/$idx.status"
   else
-    printf 'FAIL  %-42s (%ds)\n' "$name" "$SECONDS"
-    junit "$id" failure
-    # The output, not just the name: a red check whose body is one word costs a
-    # local re-run to learn anything from. Repeated at the end: a reader that
-    # keeps only the tail (the agent checks' summary) loses it behind the PASS
-    # lines that follow.
-    block="$(printf '%s\n' "$out" | sed 's/^/      /')"
-    printf '%s\n' "$block"
-    failed="${failed}FAIL  $name"$'\n'"$block"$'\n'
-    fail=$((fail + 1))
-    rc=1
+    printf 'fail' >"$workdir/$idx.status"
   fi
+}
+
+for idx in "${!suites[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do
+    sleep 0.05
+  done
+  run_one "$idx" "${suites[$idx]}" &
+done
+wait
+
+for idx in "${!suites[@]}"; do
+  name="$(cat "$workdir/$idx.name")"
+  id="$(cat "$workdir/$idx.id")"
+  status="$(cat "$workdir/$idx.status")"
+  secs="$(cat "$workdir/$idx.secs")"
+  out="$(cat "$workdir/$idx.out")"
+
+  case "$status" in
+    skip_missing)
+      printf 'SKIP  %-42s missing:%s\n' "$name" "$out"
+      junit "$id" skipped
+      skip=$((skip + 1))
+      ;;
+    pass)
+      printf 'PASS  %-42s (%ds)\n' "$name" "$secs"
+      junit "$id"
+      pass=$((pass + 1))
+      ;;
+    skip_77)
+      reason="${out##*$'\n'}"
+      printf 'SKIP  %-42s %s\n' "$name" "${reason:-no reason given}"
+      junit "$id" skipped
+      skip=$((skip + 1))
+      ;;
+    fail)
+      printf 'FAIL  %-42s (%ds)\n' "$name" "$secs"
+      junit "$id" failure
+      # The output, not just the name: a red check whose body is one word costs a
+      # local re-run to learn anything from. Repeated at the end: a reader that
+      # keeps only the tail (the agent checks' summary) loses it behind the PASS
+      # lines that follow.
+      block="$(printf '%s\n' "$out" | sed 's/^/      /')"
+      printf '%s\n' "$block"
+      failed="${failed}FAIL  $name"$'\n'"$block"$'\n'
+      fail=$((fail + 1))
+      rc=1
+      ;;
+  esac
 done
 
 if [ -n "$failed" ]; then printf '\n%s' "$failed"; fi
 
 printf '%d passed, %d skipped, %d failed\n' "$pass" "$skip" "$fail"
 [ -z "$REPORT" ] || printf '<testsuite name="scripts/ci/tests">%s</testsuite>\n' "$cases" > "$REPORT"
-
-# Zero suites is a wrong TESTS path or a broken glob, never a pass.
-if [ $((pass + skip + fail)) -eq 0 ]; then
-  echo "no suites found under $TESTS" >&2
-  exit 1
-fi
 exit "$rc"

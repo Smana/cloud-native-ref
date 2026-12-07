@@ -43,6 +43,14 @@ import os, re, subprocess
 
 files = subprocess.run(['git', 'ls-files', '*.md'],
                        capture_output=True, text=True).stdout.split()
+# Agent sandboxes sparse-exclude `.agents/skills/` (skip-worktree `S` bit), which also leaves
+# `.claude/skills -> ../.agents/skills` dangling on disk. In normal checkouts and CI nothing is
+# skip-worktree, so `sparse_skills` is False and every link is checked.
+sparse_skills = any(
+    line.startswith('S ')
+    for line in subprocess.run(['git', 'ls-files', '-v', '.agents/skills'],
+                               capture_output=True, text=True).stdout.splitlines()
+)
 # Two trees, two models. Outside website/content, links are file-relative and
 # get resolved against the filesystem. Inside it, Hugo resolves a relative `.md`
 # link to the target page's permalink by name — so an in-tree relative link
@@ -75,7 +83,13 @@ for f in files:
             # template placeholders, not real paths
             if any(c in t for c in '<>*\\') or 'NNN' in t or 'YYYY' in t:
                 continue
-            if not os.path.exists(os.path.normpath(os.path.join(d, t))):
+            resolved = os.path.normpath(os.path.join(d, t))
+            if sparse_skills and (
+                resolved in ('.agents/skills', '.claude/skills')
+                or resolved.startswith(('.agents/skills/', '.claude/skills/'))
+            ):
+                continue
+            if not os.path.exists(resolved):
                 print(f"{f}\t{t}")
 
 # Every page Hugo can resolve a relative .md link to, keyed by basename —

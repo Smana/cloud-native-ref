@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: bash jq openssl
 # shellcheck disable=SC2034
 # (STORE_PROBE_ERR and HEADLAMP_OIDC_SCOPES are read by merge_secret's eval'd body.)
 #
