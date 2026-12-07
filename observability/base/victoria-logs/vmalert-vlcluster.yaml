@@ -13,6 +13,7 @@ spec:
   # switches to cluster mode should not rediscover empty cluster labels.
   externalLabels:
     cluster: "${cluster_name}"
+  ruleNamespaceSelector: {}
   ruleSelector:
     matchLabels:
       vmlog: "true"
