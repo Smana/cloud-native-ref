@@ -7,7 +7,8 @@ spec:
   # Minimum required: container image
   image:
     repository: stefanprodan/podinfo
-    tag: "6.17.0"
+    tag: "6.99.99-does-not-exist"
+  deploymentStrategy: Recreate
 
   # Service configuration
   service:
