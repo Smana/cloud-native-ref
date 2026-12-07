@@ -305,5 +305,37 @@ check "a web app with no stored secret: the new secret and the project id writte
     "$(jq -r '"\(."client-secret") \(."project-id")"' "$T/written-agents-rooms-proxy" 2>/dev/null)"
 unset -f api
 
+echo "== 10. maku-mcp-spike: a public Native app using authorization code + PKCE =="
+MCP_REDIRECTS="http://localhost:8976/callback,http://127.0.0.1:8976/callback"
+n="$(oidc_config_payload "$MCP_REDIRECTS" maku-mcp-spike native-pkce)"
+check "native-pkce: app type" OIDC_APP_TYPE_NATIVE "$(jq -r .appType <<<"$n")"
+check "native-pkce: no secret" OIDC_AUTH_METHOD_TYPE_NONE "$(jq -r .authMethodType <<<"$n")"
+check "native-pkce: authorization code" true "$(jq '.grantTypes | index("OIDC_GRANT_TYPE_AUTHORIZATION_CODE") != null' <<<"$n")"
+check "native-pkce: no device code" false "$(jq '.grantTypes | index("OIDC_GRANT_TYPE_DEVICE_CODE") != null' <<<"$n")"
+check "native-pkce: refresh token" true "$(jq '.grantTypes | index("OIDC_GRANT_TYPE_REFRESH_TOKEN") != null' <<<"$n")"
+check "native-pkce: JWT" OIDC_TOKEN_TYPE_JWT "$(jq -r .accessTokenType <<<"$n")"
+check "native-pkce: both loopback redirects" '["http://localhost:8976/callback","http://127.0.0.1:8976/callback"]' "$(jq -c .redirectUris <<<"$n")"
+store_probe() { return 1; }
+check "native-pkce payload: the client id alone" '{"client-id":"MID"}' "$(merge_secret agents-maku-mcp-spike maku-mcp-spike MID '' | jq -c .)"
+check "native-pkce converge: the client id follows ZITADEL" '{"client-id":"MID2"}' "$(converge_secret maku-mcp-spike MID2 '{"client-id":"MID"}' | jq -c .)"
+entry="$(grep -E '^[[:space:]]*"maku-mcp-spike\|' "$SRC" | head -1)"
+eval "CONSUMERS=(${entry})"
+check "native-pkce entry: redirect|key|type" "${MCP_REDIRECTS}|agents-maku-mcp-spike|native-pkce" "$(cut -d'|' -f2- <<<"${CONSUMERS[0]:-}")"
+app_id_by_name() { echo ""; }
+api_or_fail() { printf '%s' "$4" > "$T/create"; printf '{"clientId":"MID"}'; }
+rm -f "$T/written-agents-maku-mcp-spike"
+run_cmd_sync
+check "native-pkce create: no secret is needed" 0 "$rc"
+check "native-pkce create: a Native app" OIDC_APP_TYPE_NATIVE "$(jq -r .appType "$T/create" 2>/dev/null)"
+check "native-pkce create: written to agents-maku-mcp-spike" '{"client-id":"MID"}' "$(jq -c . "$T/written-agents-maku-mcp-spike" 2>/dev/null)"
+app_id_by_name() { echo app-10; }
+app_get() { jq -n '{app: {oidcConfig: {redirectUris: ["http://localhost:8976/callback", "http://127.0.0.1:8976/callback"], clientId: "MID", accessTokenType: "OIDC_TOKEN_TYPE_JWT"}}}'; }
+rm -f "$T/written-agents-maku-mcp-spike" "$T/put" "$T/rotate"
+run_cmd_sync
+check "native-pkce existing: converged without a secret" 0 "$rc"
+check "native-pkce existing: the id written" '{"client-id":"MID"}' "$(jq -c . "$T/written-agents-maku-mcp-spike" 2>/dev/null)"
+check "native-pkce existing: no rotation" absent "$([ -e "$T/rotate" ] && echo rotated || echo absent)"
+check "native-pkce existing: no redirect PUT" absent "$([ -e "$T/put" ] && echo sent || echo absent)"
+
 [ "$fail" -eq 0 ] && echo "all checks passed"
 exit "$fail"

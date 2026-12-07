@@ -389,9 +389,10 @@ api_or_fail() {
 
 # ── the consumers ─────────────────────────────────────────────────────────────
 #
-# name | redirect URI | secret key it lands in | [type: jwt, native, else bearer]
+# name | redirect URI | secret key it lands in | [type: jwt, native, native-pkce, else bearer]
 #
 # native: a public client (no secret) on the device flow, with JWT access tokens.
+# native-pkce: a public Native client on authorization code + PKCE, with JWT access tokens.
 #
 # Redirect paths are each framework's own callback and are not interchangeable:
 #   Grafana   /login/generic_oauth   (grafana.ini auth.generic_oauth)
@@ -439,6 +440,9 @@ CONSUMERS=(
   # required one, never used). Its id is not a credential, but the broker,
   # oauth2-proxy and SP3's factory all need it (ruling P12).
   "roomctl|http://localhost:8765/callback|agents-roomctl|native"
+  # Direct MCP's laptop spike: authorization code + PKCE on both loopback spellings.
+  # Its public id is stored only so the operator can read the converged client's non-secret id.
+  "maku-mcp-spike|http://localhost:8976/callback,http://127.0.0.1:8976/callback|agents-maku-mcp-spike|native-pkce"
 )
 
 # ── the machine users ─────────────────────────────────────────────────────────
@@ -716,7 +720,8 @@ app_get() {
 #
 # $2 is the app NAME, and only the create call passes it -- the oidc_config
 # endpoint the update uses has no such field. $3 is the type: `jwt`, `native`
-# (a public device-flow client, also JWT) or empty (bearer); both calls pass it,
+# (a public device-flow client, also JWT), `native-pkce` (a public Native client
+# on authorization code + PKCE, also JWT) or empty (bearer); both calls pass it,
 # since the update replaces it too.
 oidc_config_payload() {
     jq -n --arg r "$1" --arg n "${2:-}" --arg t "${3:-}" '
@@ -725,9 +730,9 @@ oidc_config_payload() {
           responseTypes: ["OIDC_RESPONSE_TYPE_CODE"],
           grantTypes: (if $t == "native" then ["OIDC_GRANT_TYPE_DEVICE_CODE","OIDC_GRANT_TYPE_REFRESH_TOKEN"]
                        else ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE","OIDC_GRANT_TYPE_REFRESH_TOKEN"] end),
-          appType: (if $t == "native" then "OIDC_APP_TYPE_NATIVE" else "OIDC_APP_TYPE_WEB" end),
-          authMethodType: (if $t == "native" then "OIDC_AUTH_METHOD_TYPE_NONE" else "OIDC_AUTH_METHOD_TYPE_BASIC" end),
-          accessTokenType: (if $t == "jwt" or $t == "native" then "OIDC_TOKEN_TYPE_JWT" else "OIDC_TOKEN_TYPE_BEARER" end),
+          appType: (if $t == "native" or $t == "native-pkce" then "OIDC_APP_TYPE_NATIVE" else "OIDC_APP_TYPE_WEB" end),
+          authMethodType: (if $t == "native" or $t == "native-pkce" then "OIDC_AUTH_METHOD_TYPE_NONE" else "OIDC_AUTH_METHOD_TYPE_BASIC" end),
+          accessTokenType: (if $t == "jwt" or $t == "native" or $t == "native-pkce" then "OIDC_TOKEN_TYPE_JWT" else "OIDC_TOKEN_TYPE_BEARER" end),
           accessTokenRoleAssertion: true,
           idTokenRoleAssertion: true,
           idTokenUserinfoAssertion: true,
@@ -814,7 +819,7 @@ merge_secret() {
             $base + {"client-id": $id, "client-secret": $sec, "cookie-secret": $ck}
         elif $name == "rooms-proxy" then
             $base + {"client-id": $id, "client-secret": $sec, "cookie-secret": $ck, "project-id": $proj}
-        elif $name == "roomctl" then
+        elif $name == "roomctl" or $name == "maku-mcp-spike" then
             $base + {"client-id": $id}
         else
             empty
@@ -870,7 +875,7 @@ converge_secret() {
             $base + {"client-id": $id}
         elif $name == "rooms-proxy" then
             $base + {"client-id": $id, "project-id": $proj}
-        elif $name == "roomctl" then
+        elif $name == "roomctl" or $name == "maku-mcp-spike" then
             $base + {"client-id": $id}
         else
             empty
@@ -1886,7 +1891,7 @@ cmd_sync() {
             # the enum's zero value, bearer.
             local want_type have_type
             want_type=OIDC_TOKEN_TYPE_BEARER
-            case "$token" in jwt | native) want_type=OIDC_TOKEN_TYPE_JWT ;; esac
+            case "$token" in jwt | native | native-pkce) want_type=OIDC_TOKEN_TYPE_JWT ;; esac
             have_type="$(jq -r '.app.oidcConfig.accessTokenType // "OIDC_TOKEN_TYPE_BEARER"' <<< "$app_json")"
             if [ -z "$missing" ] && [ -z "$extra" ] && [ "$have_type" = "$want_type" ]; then
                 echo "[ok     ] ${name} -- app exists (${existing_id}), redirect correct"
@@ -1936,7 +1941,7 @@ cmd_sync() {
             # right, so every run said [ok] while every login failed
             # "invalid_client". A native app has no secret to check.
             local stored_secret="" secret_state=ok why="" pr=0 mirror_stale=false
-            if [ "$token" != native ]; then
+            if [ "$token" != native ] && [ "$token" != native-pkce ]; then
                 stored_secret="$(stored_client_secret <<< "$existing_secret")"
                 if [ -z "$stored_secret" ]; then
                     secret_state=missing why="no stored secret"
@@ -2069,8 +2074,8 @@ cmd_sync() {
 
         client_id=$(jq -r '.clientId // empty' <<< "$resp")
         client_secret=$(jq -r '.clientSecret // empty' <<< "$resp")
-        # A native app is public: ZITADEL returns no secret, and none is needed.
-        if [ -z "$client_id" ] || { [ -z "$client_secret" ] && [ "$token" != native ]; }; then
+        # A native or native-pkce app is public: ZITADEL returns no secret, and none is needed.
+        if [ -z "$client_id" ] || { [ -z "$client_secret" ] && [ "$token" != native ] && [ "$token" != native-pkce ]; }; then
             echo "[FAILED ] ${name}: ZITADEL returned no clientId/clientSecret" >&2
             echo "$resp" | jq -r '.message // .' | head -3 >&2
             exit 1
