@@ -88,8 +88,8 @@ gw="$(line 'kubectl delete gateways')"
 svc="$(line 'kubectl delete svc -l gateway.networking.k8s.io')"
 # shellcheck disable=SC2016  # literal text to find, not an expansion
 rt="$(line 'kubectl delete "${route_kind}"')"
-grep -v '^[[:space:]]*#' "$P" | grep -q -- '--zone-name' || f "eks-prepare-destroy.sh does not scope the purge to a zone"
-grep -v '^[[:space:]]*#' "$P" | grep -q -- '--owner-id' || f "eks-prepare-destroy.sh does not scope the purge to the owner"
+grep -v '^[[:space:]]*#' "$P" | grep -- '--zone-name' >/dev/null || f "eks-prepare-destroy.sh does not scope the purge to a zone"
+grep -v '^[[:space:]]*#' "$P" | grep -- '--owner-id' >/dev/null || f "eks-prepare-destroy.sh does not scope the purge to the owner"
 # The selector and the owner id are what the HelmRelease sets, not guesses.
 H="$ROOT/infrastructure/base/external-dns/helmrelease.yaml"
 grep -q 'txtOwnerId: "${cluster_name}"' "$H" || f "external-dns txtOwnerId is no longer the cluster name"
