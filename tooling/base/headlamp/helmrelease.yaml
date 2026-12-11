@@ -121,6 +121,20 @@ spec:
           - mountPath: /build/plugins
             name: headlamp-plugins
 
+      # Generic Crossplane v2 composite resource trace plugin (Smana/headlamp-crossplane-trace).
+      - name: crossplane-trace-plugin
+        command:
+          - /bin/sh
+          - -c
+          - mkdir -p /build/plugins && cp -r /plugins/* /build/plugins/
+        image: ghcr.io/smana/headlamp-crossplane-trace:v0.1.0
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+        volumeMounts:
+          - mountPath: /build/plugins
+            name: headlamp-plugins
+
     resources:
       limits:
         memory: 256Mi
