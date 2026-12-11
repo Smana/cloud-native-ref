@@ -126,8 +126,12 @@ spec:
         command:
           - /bin/sh
           - -c
-          - mkdir -p /build/plugins && cp -r /plugins/* /build/plugins/
-        image: ghcr.io/smana/headlamp-crossplane-trace:v0.1.0
+          - |
+            set -eu
+            mkdir -p /build/plugins/headlamp-crossplane-trace
+            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.1.0/main.js -o /build/plugins/headlamp-crossplane-trace/main.js
+            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.1.0/package.json -o /build/plugins/headlamp-crossplane-trace/package.json
+        image: curlimages/curl:8.12.1
         imagePullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false
