@@ -7,7 +7,7 @@ min_version = "2024.11.1"
 
 [tools]
 go = "1.27.5"
-"aqua:golangci/golangci-lint" = "2.15.0"
+"aqua:golangci/golangci-lint" = "2.16.0"
 nodejs = "26.14.0"
 opentofu = "1.13.11"
 pre-commit = "4.7.0"
