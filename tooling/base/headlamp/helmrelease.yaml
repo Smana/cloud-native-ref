@@ -131,7 +131,7 @@ spec:
             mkdir -p /build/plugins/headlamp-crossplane-trace
             curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.1.3/main.js -o /build/plugins/headlamp-crossplane-trace/main.js
             curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.1.3/package.json -o /build/plugins/headlamp-crossplane-trace/package.json
-        image: curlimages/curl:8.12.1
+        image: curlimages/curl:8.24.0
         imagePullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false
