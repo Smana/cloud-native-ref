@@ -129,7 +129,7 @@ spec:
           - |
             set -eu
             mkdir -p /build/plugins
-            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.2.0/headlamp-crossplane-trace-0.2.0.tar.gz | tar -xz -C /build/plugins
+            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.2.1/headlamp-crossplane-trace-0.2.1.tar.gz | tar -xz -C /build/plugins
         image: curlimages/curl:8.24.0
         imagePullPolicy: IfNotPresent
         securityContext:
