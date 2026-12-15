@@ -18,6 +18,11 @@ spec:
   install:
     remediation:
       retries: 3
+  # Skip pre-delete hooks on remediation uninstall: kyverno-scale-to-zero hardcodes
+  # ServiceAccount/kyverno-admission-controller, which is absent after a failed install
+  # and otherwise deadlocks uninstall remediation in a 5m loop.
+  uninstall:
+    disableHooks: true
   values:
     fullnameOverride: kyverno
     crds:
