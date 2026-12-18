@@ -12,8 +12,8 @@ spec:
   # Flux pulls the digest. A feature-branch cluster pins a pre-release here, on its branch (D2).
   # scripts/ci/ai-overlay.sh reads this pin: CI renders exactly what the cluster applies.
   ref:
-    tag: "v4.1.50"
-    digest: sha256:a01381a9a009abf9d598c5d08f8dd6438dac40ad4dd8db57f39fc65428b39a2f
+    tag: "v4.1.51"
+    digest: sha256:3fcfa4e562145c31e0b30d9fb9fcacab30eb9c2c762594ac0f49d149ae5b49f2
   verify:
     provider: cosign
     # One entry: Flux's cosign keyless refuses several ("multiple identities are not supported
