@@ -568,7 +568,7 @@ claims:
           - "gcp-0's twin ships suspended"
           - "gcp-0's twin stays suspended"
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '\| `agent-platform` \(the Agent Factory\) \| live \| live, fenced out \|'
+        must_contain: '\| `agent-platform` \(Maku\) \| on, and owns this repository \| on, fenced out \|'
 
   - id: agent-factory-fence-owner
     why: >-
@@ -583,9 +583,9 @@ claims:
       - path: clusters/AGENTS.md
         must_contain: '`factory: {value}`'
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '(?s)The Agent Factory runs on `{value}`.{0,200}`factory: {value}`'
+        must_contain: '(?s)\| Umbrella \| `{value}` \(live\) \|.{0,1200}`factory: {value}`'
       - path: website/content/docs/platform/foundations/cloud-support.md
-        must_contain: '\| ✅ live — the factory runs here \| ✅ \|'
+        must_contain: '\| ✅ fenced out of this repository \| ✅ live — Maku''s factory for this repository runs here \|'
 
   - id: primary-cloud-gcp-pages
     why: >-

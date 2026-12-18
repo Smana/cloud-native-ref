@@ -2,7 +2,7 @@
 title: Get Started
 weight: 10
 description: Deploy the platform into your own cloud account — AWS or GCP — in about forty-five minutes, almost all of it unattended.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 The platform deploys in three sequential stages: the network, then the secrets
@@ -10,8 +10,20 @@ and PKI layer, then Kubernetes. Each is a separate OpenTofu stack orchestrated
 by Terramate, and each must complete before the next begins. Once Kubernetes is
 up, Flux takes over and reconciles everything else from Git.
 
-Both cloud lanes are implemented and were each deployed end-to-end before this
-page was written.
+Both cloud lanes are implemented and have each been deployed end to end. The
+reference environment runs one of them at a time: **`gcp-0` is the live
+cluster** and GCP the primary cloud (`primary_cloud = "gcp"` in
+`opentofu/config.tm.hcl`), so it hosts the identity provider. `aws-0` is torn
+down, its Git state kept so it can be rebuilt.
+
+```mermaid
+flowchart LR
+  pre["Prerequisites<br/>state bucket, mise install"] --> net["1 · Network<br/>VPC, private DNS,<br/>Tailscale router"]
+  net --> bao["2 · OpenBao<br/>lineage, cluster, PKI"]
+  bao --> k8s["3 · Kubernetes<br/>cluster, Cilium,<br/>Flux Operator"]
+  k8s --> flux["Flux reconciles Git<br/>crds → security → infrastructure<br/>→ tooling → apps; observability beside"]
+  flux --> sso["Single sign-on<br/>grant yourself admin"]
+```
 
 ## How long it takes, and what you are waiting for
 
@@ -64,14 +76,16 @@ the page to read first regardless of cloud.
   {{< card link="/docs/get-started/first-app/" title="4 · First application" icon="puzzle" subtitle="Deploy an app with one small YAML claim." >}}
 {{< /cards >}}
 
-The two lanes are not equivalent in coverage. AWS runs the full platform; GCP
-runs everything except `flux-previews` (excluded by design — previews belong
-to one cluster, not both). The exact split is on
+The two lanes are close but not identical in coverage: `flux-previews` runs on
+AWS only (previews belong to one cluster, not both), and each lane uses its own
+cloud's managed services where the clouds differ. The exact split is on
 [Cloud support]({{< relref "/docs/platform/foundations/cloud-support.md" >}}) —
 worth a look before you choose, if you are evaluating rather than just trying it.
 
-The AI platform — model serving and the Agent Factory — is an opt-in layer on
-top, deployed from its own repository: see
+The AI platform — model serving, the AI gateway and
+[Maku](https://maku.build), the agent platform that turns issues into reviewed
+pull requests — is an opt-in layer on top, deployed from its own repository
+(ai-native-ref): see
 [AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}}) for what
 runs where, and [airef.ogenki.io](https://airef.ogenki.io/docs/get-started/)
 for the platform itself.

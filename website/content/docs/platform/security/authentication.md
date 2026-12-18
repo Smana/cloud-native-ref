@@ -2,13 +2,24 @@
 title: Authentication
 weight: 15
 description: One Google Workspace identity, brokered by ZITADEL, reaching Grafana, Harbor, the Flux UI, Headlamp and Kubernetes RBAC — and where each cloud differs.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Every human-facing service on this platform is behind the same identity. You log
 in with a Google Workspace account and never see a per-application password.
 
 This page is the chain that makes that true, in the order a login travels it.
+
+{{< callout type="info" >}}
+**One ZITADEL serves both clusters**, and it runs on the primary cloud —
+`gcp-0` today (`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`), at
+`https://auth.gcp.cloud.ogenki.io` (`auth.${public_domain_name}` of the hosting
+cluster). The other cluster runs no identity provider of its
+own; `task ci:idp-topology` fails a change that would deploy two
+([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})).
+Moving it between clouds is
+[a guided procedure]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
+{{< /callout >}}
 
 ## The intent
 
@@ -80,7 +91,15 @@ every Grafana user silently landing on `Viewer`.
 | **Grafana** | direct OIDC | `role_attribute_path` matching `roles[*]` → Admin / Editor / Viewer |
 | **Flux UI** | direct OIDC | impersonates `claims.email` with `claims.groups`, so Kubernetes RBAC decides |
 | **Harbor** | direct OIDC | `oidc_auth` mode, auto-onboard on first login |
+| **OpenBao** | direct OIDC (`oidc/` mount) | `groups` → external identity groups `openbao-admin` and `openbao-app-<name>`, see [Secrets]({{< relref "/docs/platform/security/secrets.md#how-a-human-gets-in" >}}) |
 | **Headlamp** | **differs by cloud** | see below |
+
+The provisioner, `scripts/provision/zitadel-oidc-clients.sh`, registers one
+client per consumer in the `platform` project and writes each one's credentials
+to the secret store in the shape that consumer reads. Besides the rows above it
+registers `headlamp-proxy` (the GKE sign-in proxy below) and the clients of the
+AI platform's [Maku](https://maku.build) rooms: `rooms-proxy` for the browser
+and public Native clients with no secret for the command line — `roomctl` (device flow) and `maku-mcp-spike` (authorization code + PKCE on a loopback redirect).
 
 Harbor is worth one note: it stores `auth_mode` and the OIDC settings in its own
 *database*, not in a config file — but the chart can still set them
@@ -129,7 +148,6 @@ Pin the project id and any client in `platform` is accepted, so adding a
 consumer needs no change here. Pin one application's client id and that one app
 works while every other is rejected — after a completely healthy OIDC round
 trip, with no error logged by ZITADEL, by the consumer, or by the API server.
-That was live on `aws-0` until 2026-08-29 and cost an evening to find.
 
 Correcting it is not a plan-and-apply: an EKS identity provider config is
 immutable, so it must be disassociated and re-associated — roughly 20 minutes
@@ -140,8 +158,8 @@ which `aws eks get-token` kubeconfigs use, keeps working throughout.
 ### gcp-0 — not directly, but the same outcome
 
 GKE's managed control plane accepts no equivalent flag, and Identity Service for
-GKE — which used to provide one — is deprecated as of 2026-07-01 and unsupported
-in GKE 1.37+. So GKE never sees the ZITADEL token.
+GKE — which used to provide one — is deprecated and unsupported from GKE 1.37.
+So GKE never sees the ZITADEL token.
 
 It does not need to. **Workforce Identity Federation** turns the ZITADEL
 `id_token` into a Google federated token *before* it reaches the API server, and
@@ -180,7 +198,8 @@ The five ordered bootstrap steps — and why the order is load-bearing — are i
 
 ## Related
 
-- [ADR-0024]({{< relref "/docs/decisions/0024-identity-provider-per-cloud.md" >}}) — why each cloud runs its own ZITADEL
+- [ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}}) — one primary cloud hosts ZITADEL for both clusters
+- [ADR-0024]({{< relref "/docs/decisions/0024-identity-provider-per-cloud.md" >}}) — why the identity provider is deployable on either cloud
 - [ADR-0032]({{< relref "/docs/decisions/0032-workforce-identity-federation-for-gke-rbac.md" >}}) — how GKE gets per-user RBAC from ZITADEL
 - [ADR-0026]({{< relref "/docs/decisions/0026-headlamp-auth-proxy-on-gke.md" >}}) — superseded; the shared-ServiceAccount design it chose, and why
 - [Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}}) — why an empty ZITADEL costs more than it looks

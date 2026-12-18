@@ -2,11 +2,42 @@
 title: Commands
 weight: 30
 description: The commands used day to day, verified to exist against the scripts and Terramate workflows in this repository.
-lastVerified: 2026-10-05
+lastVerified: 2026-12-18
 ---
 
-Every command below is either a Terramate script defined in a `workflows.tm.hcl`
-file, a script in `scripts/`, or a standard `flux`/`kubectl`/`bao` invocation.
+Every command below is either a `task` entry point, a Terramate script defined
+in a `workflows.tm.hcl` file, a script in `scripts/`, or a standard
+`flux`/`kubectl`/`bao` invocation.
+
+`gcp-0` is the only live cluster (`primary_cloud = "gcp"` in
+`opentofu/config.tm.hcl`), so most invocations below need `TM_CLOUD=gcp`. The
+`aws-0` forms stay documented for a rebuild.
+
+## Task (the entry point)
+
+`task` ([go-task](https://taskfile.dev/)) is the one entry point for the
+repository's scripts ([ADR-0039]({{< relref "/docs/decisions/0039-go-task-as-the-entry-point.md" >}})):
+`taskfile.yaml` at the root, one included taskfile per `scripts/` area. `task
+--list` prints every task with its description.
+
+| Namespace | Tasks | Use |
+|---|---|---|
+| (root) | `check` | every `scripts/ci` gate CI runs, in one command — the evidence to cite before a PR |
+| `ai:` | `ai:overlay` | verify the pinned ai-native-ref artifact (cosign) and lay it over the gitignored AI paths. Run it first: every gate reads those paths |
+| `agent:` | `agent:run` | ask [Maku](https://maku.build)'s factory for one AgentRun. Needs `maku login` and `AI_NATIVE_REF_DIR` pointing at an ai-native-ref checkout, where the script lives |
+| `ci:` | `validate`, `test`, `shellcheck`, `links`, `doc-claims`, `doc-paths`, `idp-topology`, `openbao-policies`, `policy-gates`, `workflow-secrets`, `vmrules`, `alertmanager`, `vector-vrl` | one CI gate each; `ci:vector-vrl` needs Docker |
+| `docs:` | `export-diagrams`, `diagram-icons` | regenerate the site's SVGs from `docs/architecture/*.drawio`; audit the icon library |
+| `ops:aws:`, `ops:gcp:` | teardown sweeps, `ops:gcp:adopt-custom-roles`, `ops:gcp:adopt-workforce-pool` | clean up what a destroy leaves; adopt the GCP objects that survive a teardown so a rebuild reuses them |
+| `ops:github:` | `agent-branch-ruleset`, `agent-merge-ruleset` | apply the [agent rulesets]({{< relref "/docs/reference/ci-workflows.md#rulesets-what-agents-may-touch" >}}) to a repository |
+| `ops:k8s:` | `cnpg-promote-seed`, `cnpg-prepare-restore` | freeze a database archive as a restore seed ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})) |
+| `ops:` | `ops:teardown`, `ops:demo:load`, `ops:demo:cleanup-benchmark-images` | the full teardown with its retries and cloud check; the image-gallery demo |
+| `provision:` | `openbao-snapshot`, `secret-store`, `zitadel-idp`, `zitadel-oidc-clients` | back up or restore OpenBao; inspect the cloud secret store; register the identity provider and OIDC clients |
+
+```bash
+task ai:overlay && task check      # what CI runs, locally
+task ops:teardown                  # destroy, sweep, retry, verify
+task --list                        # everything else
+```
 
 ## Terramate / OpenTofu
 
@@ -103,7 +134,7 @@ Defined in `opentofu/aws/eks/init/workflows.tm.hcl`, run in this order:
 | `stage2-cilium-and-flux` | disables VPC-CNI and kube-proxy, installs Cilium, then Flux |
 | `stage3-recycle-bootstrap-nodes` | recycles Stage 1 nodes whose ENIs predate Cilium — a no-op once they use prefix delegation |
 | `stage4-oidc-clients` | registers the OIDC clients, this cluster's and any consumer's, and reconciles OpenBao's; a failure only warns |
-| `stage5-verify-openbao-oidc` | halts the deploy when OpenBao's OIDC client disagrees with the store or ZITADEL (#2045) |
+| `stage5-verify-openbao-oidc` | halts the deploy when OpenBao's OIDC client disagrees with the store or ZITADEL |
 
 `terramate script run deploy` from `opentofu/` already covers this stack, so
 these are the targeted forms — useful for re-running one stage after a failure,
@@ -131,10 +162,10 @@ TM_CLOUD=aws TM_DESTROY_CONFIRMED=true terramate script run --reverse destroy
 ```
 
 Always `--reverse`. A forward `terramate script run destroy` reaches `aws/network` before the
-cluster: observed 2026-10-04 it destroyed VPC endpoints and the NAT gateway under an ACTIVE EKS
-cluster, then failed on subnet dependencies.
+cluster: it destroys the VPC endpoints and the NAT gateway under a running EKS cluster, then
+fails on subnet dependencies.
 
-## GKE deploy (four-job bootstrap)
+## GKE deploy (five-job bootstrap)
 
 Defined in `opentofu/gcp/gke/init/workflows.tm.hcl`. Not the EKS two-stage
 shape — GKE needs no CNI swap, since Cilium's `cni.exclusive` displaces GKE's
@@ -147,10 +178,13 @@ config directly — but it does need two bootstrap jobs EKS doesn't:
 3. **`stage2-cilium-and-flux`** — Gateway API CRDs, then Cilium and Flux.
 4. **`stage3-secrets-and-oidc`** — grants External Secrets its per-secret
    access, and registers OIDC clients if this cluster hosts the IdP.
+5. **`stage5-verify-openbao-oidc`** — fails the deploy when a hosting `gcp-0`'s
+   OpenBao OIDC client disagrees with the store, or ZITADEL no longer knows it.
+   It keeps `aws-0`'s job name so one contract suite guards both clouds.
 
 ```bash
 cd opentofu/gcp/gke/init
-TM_CLOUD=gcp terramate script run deploy          # all four jobs
+TM_CLOUD=gcp terramate script run deploy          # all five jobs
 TM_CLOUD=gcp terramate script run deploy-stage1   # stage1-cluster only
 
 TM_CLOUD=gcp TF_VAR_flux_git_ref='refs/heads/my-branch' \
@@ -208,12 +242,12 @@ Both API endpoints are private, so the Tailscale subnet router has to be up
 first (`tailscale status`).
 
 ```bash
-# aws-0
-aws eks update-kubeconfig --region eu-west-3 --name aws-0
-
-# gcp-0
+# gcp-0 (live)
 gcloud container clusters get-credentials gcp-0 \
   --zone europe-west4-a --project <project>
+
+# aws-0 (when rebuilt)
+aws eks update-kubeconfig --region eu-west-3 --name aws-0
 
 flux get all
 flux suspend kustomization --all
@@ -223,7 +257,7 @@ flux resume kustomization --all
 ## OpenBao
 
 ```bash
-# aws-0
+# aws-0 (when rebuilt)
 export VAULT_ADDR=https://bao.priv.aws.ogenki.io:8200
 export VAULT_CACERT=opentofu/aws/openbao/management/.tls/ca.pem   # written by openbao-config.sh ca
 bao status
@@ -248,6 +282,7 @@ gcloud secrets versions access latest \
 ## Validation (run these before claiming anything is done)
 
 ```bash
+task ai:overlay && task check        # every scripts/ci gate CI runs, in one command
 tofu validate
 trivy config --exit-code=1 --ignorefile=./.trivyignore.yaml .
 ./scripts/ci/validate-manifests.sh   # renders the repo the way Flux does, then gates it
@@ -270,7 +305,7 @@ each gate actually checks.
 | `verify-doc-paths.sh` | Asserts that every backticked repository path named in the docs still exists |
 | `scripts/provision/openbao-config.sh` | OpenBao CA / config helper (`ca`, and other subcommands) |
 | `scripts/provision/openbao-snapshot.sh` | OpenBao Raft snapshot automation (`task provision:openbao-snapshot`) |
-| `scripts/provision/openbao-oidc-check.sh` | Checks OpenBao's OIDC client against the secret store and ZITADEL; run as the deploy's `stage5-verify-openbao-oidc` job (#2045) |
+| `scripts/provision/openbao-oidc-check.sh` | Checks OpenBao's OIDC client against the secret store and ZITADEL; run as the deploy's `stage5-verify-openbao-oidc` job |
 | `scripts/provision/secret-store.sh` | Inspects and seeds the cloud secret store backing External Secrets (`check`, `seed`, `migrate-aws`; `task provision:secret-store`) |
 | `terramate-destroy-confirm.sh` | Single y/n prompt every stack's destroy script calls first, cached so `--reverse destroy` asks once |
 | `eks-prepare-destroy.sh` | Pre-destroy EKS cleanup — suspends Flux, disables blocking webhooks, sweeps orphaned EBS volumes; the CSI volume reclaim itself moved to `reclaim-csi-volumes.sh` |

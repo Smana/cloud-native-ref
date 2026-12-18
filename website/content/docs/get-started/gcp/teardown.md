@@ -2,12 +2,12 @@
 title: Teardown
 weight: 30
 description: Tear the GCP platform down safely, in reverse dependency order.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Same shape as the [AWS teardown](../aws/teardown.md), with GCP's own traps. Two
-of them cost a manual cleanup on the 2026-08-27 gcp-0 teardown and are now
-handled by the destroy workflow itself.
+of them — orphaned disks and leftover DNS records — used to cost a manual
+cleanup and are now handled by the destroy workflow itself.
 
 {{< callout type="warning" >}}
 `TM_CLOUD` defaults to `aws`, and it gates the **destroy** jobs exactly as it
@@ -72,21 +72,19 @@ again, or exits 1 when there is no tty. Answer it, or set
 Deleting the cluster with PVCs still bound skips the reclaim entirely: the PD
 CSI controller dies with the cluster, and every PVC-backed disk is orphaned in
 the project with nothing left referencing it. Nothing reports this — `tofu
-destroy` says "Destroy complete" and the disks keep billing. Three survived the
-2026-08-27 teardown (20/10/5 GB), the GCP replay of an EBS leak EKS already had
-a step for.
+destroy` says "Destroy complete" and the disks keep billing — the GCP replay of
+an EBS leak EKS already had a step for.
 
 `stage2-reclaim-volumes` calls `scripts/ops/k8s/reclaim-csi-volumes.sh`, shared with
 the AWS teardown because every step of it is plain Kubernetes — what it does,
 step by step, is on the
 [AWS teardown]({{< relref "/docs/get-started/aws/teardown.md#what-eks-prepare-destroysh-does-first" >}}).
 
-**It is not sufficient on its own, and used to claim otherwise.** The reclaim can
-only run while the cluster exists, and when it runs out of time it warns and
-exits 0 — it used to say a "cloud-side sweep" would catch the rest, and no such
-step existed. The leak therefore repeated: 3 disks on 2026-08-27, **8 disks /
-43 GB** on 2026-08-28, on a cluster with more stateful workloads (two CNPG
-databases, VictoriaMetrics, VictoriaLogs, runlore, Harbor).
+**It is not sufficient on its own.** The reclaim can only run while the cluster
+exists, and when it runs out of time it warns and exits 0. On a cluster with
+several stateful workloads (two CNPG databases, VictoriaMetrics, VictoriaLogs,
+RunLore, Harbor) that leaves disks behind — eight disks and 43 GB in one
+measured teardown.
 
 `stage2-sweep-orphaned-disks` is that backstop, made real. It runs **after** the
 cluster is deleted — before then, a disk still attached to a draining node is not
@@ -108,10 +106,10 @@ Run it by hand against any project at any time:
 ```
 
 {{< callout type="warning" >}}
-**AWS has the same leak and no equivalent step.** `eks-prepare-destroy.sh` shares
-the same in-cluster reclaim and the same failure mode, and 62 EBS volumes
-(~518 GB) were swept by hand after a 2026-07-21 rebuild. Nothing sweeps them
-automatically yet.
+**AWS has the same leak and the same backstop.** `eks-prepare-destroy.sh` shares
+the in-cluster reclaim and its failure mode, so the EKS destroy runs
+`stage3-sweep-orphaned-volumes` (`scripts/ops/aws/sweep-orphaned-volumes.sh`)
+after the cluster is gone, deleting the `available` EBS volumes tagged for it.
 {{< /callout >}}
 
 {{< callout type="warning" >}}
@@ -141,8 +139,8 @@ Error 400: The container is not empty., containerNotEmpty
 ```
 
 which lands at the *end* of the network destroy, after the rest of the VPC is
-already gone, leaving the stack half torn down. On 2026-08-27 that meant deleting
-twelve records by hand.
+already gone, leaving the stack half torn down, with every record to delete by
+hand.
 
 The network stack's destroy now runs `scripts/ops/gcp/purge-dns-records.sh` first,
 reading the zone name from state rather than re-deriving it. Apex NS and SOA are
@@ -166,9 +164,8 @@ rings cannot be deleted at all.
 ### Everything Crossplane created
 
 `tofu destroy` does not remove these, and it cannot: Crossplane is *in* the
-cluster, so it dies with it. Anything it provisioned in GCP is simply orphaned.
-On the 2026-08-28 gcp-0 teardown that was **3 Buckets, 7 BucketIAMMembers and 5
-ProjectIAMMembers**.
+cluster, so it dies with it. Anything it provisioned in GCP is simply orphaned —
+typically a few Buckets, their BucketIAMMembers and some ProjectIAMMembers.
 
 The buckets survive on purpose rather than by oversight — their
 `managementPolicies` are `[Observe, Create, Update, LateInitialize]` with **no
@@ -234,8 +231,8 @@ apply fails on its very first resource:
 Error 409: Pool locations/global/workforcePools/ogenki-zitadel already exists.
 ```
 
-Measured 2026-09-02: a bootstrap died nine seconds in, on the first stack, for
-exactly this — after a sweep had declared the org empty.
+A bootstrap dies seconds in, on the first stack, for exactly this — even after
+a sweep has declared the organisation empty.
 
 {{< callout type="warning" >}}
 Undeleting a pool does **not** restore its providers. They are separate objects

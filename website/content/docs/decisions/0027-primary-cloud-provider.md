@@ -11,11 +11,13 @@ lastVerified: 2026-10-17
 **Deciders**: Platform Team
 
 {{< callout type="info" >}}
-**GCP is the primary cloud since 2026-10-17.** `aws-0` was torn down, so the
-GCP-only case below applied: `primary_cloud = "gcp"`, and `gcp-0` hosts ZITADEL,
-restored from the `zitadel-20260828` seed. The decision is unchanged; the title
-used to read "AWS is the primary cloud", which described the default rather
-than the rule.
+**GCP is the primary cloud today.** `aws-0` is torn down, so the GCP-only case
+below applies: `primary_cloud = "gcp"` in `opentofu/config.tm.hcl`, and `gcp-0`
+hosts ZITADEL, restored from the newest seed generation named in
+`security/gcp-0/zitadel/kustomization.yaml`. Moving the singletons between clouds
+is a [migration]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}),
+not a toggle. The decision is unchanged; the title used to read "AWS is the
+primary cloud", which described the default rather than the rule.
 {{< /callout >}}
 
 ---

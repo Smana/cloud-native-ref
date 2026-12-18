@@ -2,7 +2,7 @@
 title: Secrets
 weight: 18
 description: Where a secret lives, who may read and write it, how a human and a controller each prove who they are, and what a developer writes to give an application a secret of its own.
-lastVerified: 2026-09-10
+lastVerified: 2026-12-18
 ---
 
 Two questions decide a secrets design, and most of the interesting failures come
@@ -13,9 +13,9 @@ from answering only the first:
 
 A cloud managed store answers the first well and the second badly — the answer
 there is "whoever holds cloud credentials scoped to that path", and this
-platform's IAM is scoped by the `xplane-*` prefix rather than by application. So
-until recently there was no mechanism by which one application's secrets could
-belong to one application's people.
+platform's IAM is scoped by the `xplane-*` prefix rather than by application, so
+a cloud store alone gives no way for one application's secrets to belong to one
+application's people.
 
 This page is the answer to both, in the order a secret travels: where it is
 stored, who is allowed near it, how each kind of caller proves it, and what a
@@ -23,14 +23,15 @@ developer types to get one.
 
 ## Where a secret lives
 
-**OpenBao is the store of record.** It holds three kv-v2 mounts, all in the root
-namespace:
+**OpenBao is the store of record.** Each cloud runs its own OpenBao with the same
+layout: four kv-v2 secret mounts, all in the root namespace.
 
 | Mount | Holds | Example path *within* the mount |
 |---|---|---|
 | `platform/` | platform component credentials | `harbor/admin-password` |
 | `apps/` | application credentials | `image-gallery/config` |
 | `agents/` | the agent platform's own keys: `github-app`, `factory-app`, `zai` | `github-app` |
+| `merge-gate/` | the merge gate's GitHub App secret | — |
 
 Paths are shown relative to their mount throughout this page, because that is
 what a consumer writes: a `ClusterSecretStore` is scoped to one mount, so nothing
@@ -39,7 +40,7 @@ outside OpenBao itself ever spells the mount and the path together.
 `platform/` and `apps/` are two mounts rather than one because External Secrets'
 `vault` provider takes exactly one mount per store, so the split is what lets the
 two audiences carry different policies without path-prefix gymnastics inside a
-single policy document. All three live in **root** because a policy binds only
+single policy document. All four live in **root** because a policy binds only
 within the namespace it is created in, and the OIDC mount and every identity
 group are in root — the
 reasoning is in [ADR-0036]({{< relref "/docs/decisions/0036-per-app-secret-ownership-via-zitadel-groups.md" >}}).
@@ -57,6 +58,11 @@ named by exactly two policies:
 | `agents-secrets` | read `data/*`, read and list `metadata/*` — the `SecretStore agents-secrets` in `agent-system` |
 | `secrets-admin` | full control, including `destroy` |
 | every other policy, `external-secrets` included | nothing — `scripts/ci/tests/test-openbao-agent-mounts.sh` fails on any grant |
+
+`merge-gate/` follows the same rule for the merge gate's GitHub App: only the
+`merge-gate-secrets` policy, bound to the `merge-gate-secrets` JWT role and
+ServiceAccount in the `merge-gate` namespace, reads it. The same test holds
+both clouds' mounts and policies identical.
 
 **A new agent secret goes on this mount, never under `platform/`:**
 
@@ -99,14 +105,15 @@ Putting the store of record on OpenBao was gated on that drill running green.
 
 ## Who may read it
 
-Four kinds of caller reach these mounts, and each gets a different answer.
+Five kinds of caller reach these mounts, and each gets a different answer.
 
 | Caller | Authenticates by | May read | May write |
 |---|---|---|---|
-| A platform admin | ZITADEL OIDC → `openbao-admin` group | all three mounts | all three mounts, including `destroy` |
+| A platform admin | ZITADEL OIDC → `openbao-admin` group | every mount | every mount, including `destroy` |
 | An app's owner | ZITADEL OIDC → `openbao-app-<name>` group | `apps/<name>/*` | `apps/<name>/*`, **never `destroy`** |
 | External Secrets | projected ServiceAccount token → `jwt/<cluster>`, role `external-secrets` | `platform/`, `apps/` | **nothing** |
 | agent-system's store | projected ServiceAccount token → `jwt/<cluster>`, role `agents-secrets` | `agents/` only | **nothing** |
+| merge-gate's store | projected ServiceAccount token → `jwt/<cluster>`, role `merge-gate-secrets` | `merge-gate/` only | **nothing** |
 
 ### Machines read, humans write
 
@@ -198,11 +205,13 @@ aws secretsmanager get-secret-value \
   --query SecretString --output text | jq -r .password
 ```
 
+On `gcp-0` the password is in Secret Manager instead —
+`gcloud secrets versions access latest --secret openbao-priv-gcp-admin-credentials --project ogenki-435905 | jq -r .password`
+— with `VAULT_ADDR=https://bao.priv.gcp.ogenki.io:8200`.
+
 {{< callout type="warning" >}}
-**This login must carry `secrets-admin`, and once did not.** When the two mounts
-were created, `secrets-admin` was attached only to the `openbao-admin` *identity
-group* — which is reached through ZITADEL. The break-glass login authenticated
-fine and returned 403 on every read of both mounts:
+**This login must carry `secrets-admin`.** Without it, the break-glass login
+authenticates fine and then returns 403 on every read of the secret mounts:
 
 ```
 Code: 403. Errors:
@@ -210,10 +219,11 @@ Code: 403. Errors:
 	  policies grant access to path "platform/zitadel/envvars/"
 ```
 
-So the one path that exists for when ZITADEL is unavailable was the one path that
-could not read what would bring ZITADEL back. It is fixed in
-`opentofu/aws/openbao/management/auth.tf`; if you add a mount, add it to this
-login's policies in the same change.
+The one path that exists for when ZITADEL is unavailable would then be the one
+path that cannot read what brings ZITADEL back. The grant lives in
+`opentofu/aws/openbao/management/auth.tf` and in
+`opentofu/shared/modules/openbao-store-of-record/auth.tf`; if you add a mount,
+add it to this login's policies in the same change.
 {{< /callout >}}
 
 ## How a controller gets in
@@ -286,8 +296,8 @@ remoteRef: apps/image-gallery/config    # wrong — resolves under the mount twi
 
 Under the cloud managed store the path was absolute and dash-separated
 (`apps-app-wizard-oauth`), because [ADR-0023]({{< relref "/docs/decisions/0023-portable-secret-store-names.md" >}})
-needed one key name to work against two clouds' managed stores. There is one
-OpenBao for both clouds, so a path is just a path.
+needed one key name to work against two clouds' managed stores. Both clouds'
+OpenBao carry the same mounts, so a path is just a path.
 
 **`store` defaults to `clustersecretstore`.** A claim written before the field
 existed keeps reading the cloud managed store, unchanged. Naming `openbao-apps`
@@ -305,8 +315,11 @@ The one cost of generating a policy per app rather than templating one: a new ap
 needs both halves, and neither can be created from the other.
 
 1. A **ZITADEL project role** `app-<name>`, granted to the humans who own it.
-2. An entry in the app list in `opentofu/aws/openbao/management`, which generates
-   the `app-<name>` policy and the `openbao-app-<name>` external group.
+2. An entry in `secret_owning_apps`, in both
+   `opentofu/aws/openbao/management/variables.tfvars` and
+   `opentofu/gcp/openbao/management/variables.tfvars` (today `app-wizard` and
+   `image-gallery`), which generates the `app-<name>` policy and the
+   `openbao-app-<name>` external group.
 
 A human does not exist in ZITADEL until their first login, so step 1 cannot be
 fully seeded ahead of time either. An app with no secrets needs neither: no
@@ -315,7 +328,7 @@ group is created for an app that holds nothing.
 ## Migration state
 
 The move off the cloud managed store was done key by key, copy-first, and nothing
-was deleted before the new source was proven for that key. Where it stands:
+was deleted before the new source was proven for that key.
 
 | Reading OpenBao | Still on the managed store |
 |---|---|

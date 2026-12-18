@@ -2,7 +2,7 @@
 title: Per-user RBAC
 weight: 17
 description: One ZITADEL identity, one set of roles, and a ClusterRoleBinding on either cloud — plus the exchange GKE needs because its API server will not trust ZITADEL.
-lastVerified: 2026-09-06
+lastVerified: 2026-12-18
 aliases:
   - /docs/platform/security/gke-per-user-rbac/
 ---
@@ -49,7 +49,7 @@ Exactly one thing: **what the API server is willing to believe.**
 
 | | `aws-0` | `gcp-0` |
 |---|---|---|
-| Trusts ZITADEL directly? | **Yes** — EKS takes a custom OIDC issuer | **No.** GKE accepts none, and Identity Service for GKE is deprecated as of 2026-07-01, unsupported in 1.37+ |
+| Trusts ZITADEL directly? | **Yes** — EKS takes a custom OIDC issuer | **No.** GKE accepts none, and Identity Service for GKE is deprecated and unsupported from 1.37 |
 | What reaches the API server | the user's ZITADEL `id_token`, unchanged | a Google federated token, obtained by exchanging that `id_token` |
 | The group the binding names | `admin` | `principalSet://iam.googleapis.com/locations/global/workforcePools/<pool>/group/admin` |
 | Extra moving parts | none | a Workforce Identity pool, and a proxy performing the exchange |

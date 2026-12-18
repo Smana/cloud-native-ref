@@ -86,6 +86,15 @@ second-order saving. What sets this line is what the workloads request.
 | Cloud NAT + IP | 9 | plus $0.045/GiB processing |
 | Cloud DNS, GCS, Secret Manager, KMS | ~4 | 1 zone, ~17 GiB, 55 secret versions, 1 key |
 
+{{< callout type="info" >}}
+**Not in this table: the AI platform.** The measurement predates `gcp-0` running
+the AI platform. Its gateways add a few pods to the static pool, and each
+[Maku](https://maku.build) agent run lands on the `e2-standard-8` spot gVisor
+pool, which scales from zero — so it costs nothing while no run is active and
+one or two `e2-standard-8` spot nodes while runs are (`agents_pool_max_nodes` caps it at 2). Model calls are billed by
+their providers (Vertex AI to the same project), not by the cluster.
+{{< /callout >}}
+
 ## Why they differ
 
 At list price AWS runs at about **1.8×** GCP. Separating what the *clouds*

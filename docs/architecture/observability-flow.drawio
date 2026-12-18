@@ -106,7 +106,7 @@
         <mxCell id="vmrule" value="&lt;b&gt;VMRule&lt;/b&gt;&#xa;PromQL rules against VMSingle and&#xa;LogsQL rules with type: vlogs against&#xa;VictoriaLogs — one mechanism, both stores" style="rounded=1;absoluteArcSize=1;arcSize=10;shadow=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;strokeWidth=1.5;fontColor=#1E293B;fontFamily=Helvetica;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="40" y="800" width="280" height="88" as="geometry" />
         </mxCell>
-        <mxCell id="vmalert" value="&lt;b&gt;VMAlert&lt;/b&gt;&#xa;evaluates every VMRule the&#xa;ruleSelector matches" style="rounded=1;absoluteArcSize=1;arcSize=10;shadow=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;strokeWidth=1.5;fontColor=#1E293B;fontFamily=Helvetica;fontSize=11;" vertex="1" parent="1">
+        <mxCell id="vmalert" value="&lt;b&gt;VMAlert&lt;/b&gt;&#xa;evaluates every VMRule the&#xa;ruleSelector matches, in any namespace" style="rounded=1;absoluteArcSize=1;arcSize=10;shadow=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;strokeWidth=1.5;fontColor=#1E293B;fontFamily=Helvetica;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="380" y="810" width="220" height="68" as="geometry" />
         </mxCell>
         <mxCell id="am" value="&lt;b&gt;Alertmanager&lt;/b&gt;&#xa;routing tree in&#xa;vm-common-helm-values-configmap.yaml" style="rounded=1;absoluteArcSize=1;arcSize=10;shadow=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;strokeWidth=1.5;fontColor=#1E293B;fontFamily=Helvetica;fontSize=11;" vertex="1" parent="1">

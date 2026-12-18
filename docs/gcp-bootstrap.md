@@ -136,12 +136,15 @@ The secret ID must stay flat and dash-separated — GCP Secret Manager forbids `
 which is why this value differs in shape from `aws-0`'s path-style
 `/platform/llm/hf_token` (same split as `openbao_snapshot_secret`, for the same reason).
 
-## Agent Factory (opt-in): the Vertex AI API, for Gemini
+## AI platform (opt-in): the Vertex AI API, for Gemini
 
-Only needed for Gemini through ai-native-ref's model gateway. The gateway calls Vertex AI with its
-own Workload Identity, which `xplane_vertex_predict` grants (`opentofu/gcp/gke/init/iam.tf`), so
-there is no key to create. The API itself is enabled by hand, once per project (done for
-`ogenki-435905` on 2026-11-26):
+Only needed for Gemini through ai-native-ref's model gateway, which Maku's runs call. On gcp-0 the
+gateway calls Vertex AI with its own Workload Identity, which `xplane_vertex_predict` grants
+(`opentofu/gcp/gke/init/iam.tf`), so there is no key to create. aws-0 reaches the same role through
+Workload Identity Federation: set `vertex_federation_enabled = true` in
+`opentofu/shared/aws-gcp-federation`, then copy its `vertex_wif_audience` output into
+`gcp_vertex_wif_audience`, with `gcp_project_id`, in `opentofu/aws/eks/configure/variables.tfvars` (ADR-0063). The API
+itself is enabled by hand, once per project (done for `ogenki-435905`):
 
 ```bash
 gcloud services enable aiplatform.googleapis.com --project=ogenki-435905

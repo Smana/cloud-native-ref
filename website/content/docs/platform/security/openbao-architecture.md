@@ -2,7 +2,7 @@
 title: OpenBao Architecture
 weight: 5
 description: Why OpenBao survives a platform that is destroyed nightly — the lineage, rehydrate-at-boot, and cross-cloud fallback, in one page.
-lastVerified: 2026-09-02
+lastVerified: 2026-12-18
 ---
 
 This platform is destroyed most nights to keep it affordable. OpenBao is the
@@ -10,6 +10,20 @@ store of record for secrets and the private PKI anyway — because what persists
 between teardowns is not the instance.
 
 ![The whole design on one page. Top left, AWS as the active side: an EC2 OpenBao node auto-unsealed by the seal key, holding the PKI with its offline-signed intermediate and one jwt machine-auth mount per cluster. Top right, GCP as the standby: a GCE node deployed only on failover, which seals with the AWS key over federation and stores no AWS credential. Across the middle, the lineage that survives every teardown: the multi-region KMS seal key, under which alone a snapshot can be restored; the S3 snapshot bucket written daily and once more before every teardown; and the GCS mirror holding the same objects for the standby. Beneath them, five bootstrap secrets per cloud, each in that cloud's own secret store — nothing is synced between clouds, only the snapshot crosses. Along the bottom, the consumers, which authenticate by JWT with no stored credential: cert-manager for every internal TLS leaf, External Secrets materialising credentials into the cluster, and the openbao-snapshot job writing the daily object. Four numbered flows connect them: the seal key unsealing the node, the snapshot that is restored on the next deploy, the mirror to GCS, and the failover in which the standby restores from that mirror](/images/diagrams/openbao-architecture.svg)
+
+The diagram is the two-cloud posture. Each cloud can also run its OpenBao on a
+lineage of its own, and that is what runs today:
+
+| Posture | When | Seal | Snapshots |
+|---|---|---|---|
+| **GCP alone** (today) | `gcp-0` is the only cluster | `gcpckms`, its own Cloud KMS key | `ogenki-435905-ogenki-openbao-snapshot`, objects named `-gcpckms.snap` |
+| AWS active, GCP standby (the diagram) | both clusters run | the AWS multi-region key, on both sides | written to S3, mirrored to GCS for the standby |
+| AWS alone | `aws-0` is the only cluster | the AWS key | S3 |
+
+Switching posture is a deploy choice, not a migration of OpenBao itself: the
+seal decides which snapshots a node can restore, so the newest secrets live in
+whichever lineage last ran
+([OpenBao cross-cloud failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md#starting-a-gcp-only-lineage" >}})).
 
 ## The idea in one line
 

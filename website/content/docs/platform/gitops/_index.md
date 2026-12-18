@@ -2,7 +2,7 @@
 title: GitOps
 weight: 20
 description: What GitOps means here, the Flux resources this repository actually uses, the tree Flux reconciles, and the dependency graph re-derived from the manifests.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Once [Foundations]({{< relref "/docs/platform/foundations/_index.md" >}})
@@ -20,7 +20,7 @@ a CI job running `kubectl apply`.
 - **Declarative, not imperative.** Manifests describe the end state; nothing
   in this repository is a step-by-step script for reaching it.
 - **The audit trail is Git history** — every change to the cluster has a
-  commit, an author, and (via required PR review) an approval.
+  commit, an author, and the pull request whose required checks let it merge.
 - **Disaster recovery is pointing a fresh cluster's Flux at the same Git
   path** — not replaying a runbook.
 
@@ -43,10 +43,10 @@ here, and each one is a real file in this repository:
 | Resource | What it does here | Where |
 |---|---|---|
 | `FluxInstance` | The Flux Operator manages Flux's own installation and upgrades from this one object — which controllers run, how they are sharded, how they are tuned | `opentofu/shared/helm_values/flux-instance.yaml.tftpl` — one template both clouds render, applied in Stage 2 |
-| `GitRepository` | The `flux-system` source: this repository, authenticated as a GitHub App. Eleven more point at external repositories | created by the `FluxInstance`; the rest in `flux/sources/` |
+| `GitRepository` | The `flux-system` source: this repository, authenticated as a GitHub App. The others point at external repositories | created by the `FluxInstance`; the rest in `flux/sources/` |
 | `ArtifactGenerator` → `ExternalArtifact` | Re-slices the one fetched repository artifact into a narrower artifact per domain, so a change under `security/` does not re-trigger `observability/` | `flux/artifact-generators/monorepo-split.yaml` |
 | `Kustomization` | Applies one domain's overlay, in dependency order, and reports whether it is healthy | `clusters/aws-0/`, `clusters/gcp-0/` |
-| `HelmRelease` with `HelmRepository` / `OCIRepository` | Every upstream chart. Twenty-four Helm repositories and eight OCI repositories back them | `flux/sources/`, releases under each domain's `base/` |
+| `HelmRelease` with `HelmRepository` / `OCIRepository` | Every upstream chart, plus the signed AI platform artifact (`ocirepo-ai-native-ref.yaml`) | `flux/sources/`, releases under each domain's `base/` |
 | `Alert` + `Provider` | Reconciliation failures out to Slack, GitHub commit statuses and OTel traces — three `Alert`s, three `Provider`s | `flux/notifications/` (all three `Alert`s, two of the three `Provider`s — the third, `otel-traces`, is `flux/observability/otel-provider.yaml`) |
 | `ResourceSet` + `ResourceSetInputProvider` | Preview environments generated per pull request | `flux/previews/` |
 
@@ -123,7 +123,8 @@ ConfigMap per cluster:
 Both are created in Stage 2, before Flux starts reconciling, and both carry
 `reconcile.fluxcd.io/watch: Enabled` — so changing a value re-triggers every
 Kustomization that substitutes from it rather than waiting out an interval.
-Sixty `substituteFrom` entries across `clusters/` name one of the two.
+Nearly every Kustomization under `clusters/` names one of the two in
+`substituteFrom`.
 
 The most-substituted variables are the ones a manifest cannot hardcode without
 picking a cloud: `${private_domain_name}`, `${region}`, `${cluster_name}`,
@@ -202,7 +203,7 @@ note naming the variable and the Secret that may supply it. With nothing using
 the mechanism, that branch reports nothing — a green run today looks like this:
 
 ```text
-==> 68 Flux Kustomization(s) checked; substitution wiring is consistent
+==> <n> Flux Kustomization(s) checked; substitution wiring is consistent
 ```
 
 ### Escaping `${...}` that Flux must not touch
@@ -314,8 +315,11 @@ grants three resources and nothing else: `namespaces`, `gitrepositories`,
 `kustomizations`. A generator that creates cluster-scoped objects from the
 content of a pull request is exactly where least privilege has to be real.
 
-Previews run on `aws-0` only — `clusters/gcp-0/flux/` has no `flux-previews`
-Kustomization — so whenever `aws-0` is torn down, a `preview` label deploys nothing.
+{{< callout type="info" >}}
+**Previews run on `aws-0` only.** `clusters/gcp-0/flux/` has no `flux-previews`
+Kustomization, so while `aws-0` is torn down — as it is with `gcp-0` the only
+live cluster — a `preview` label deploys nothing.
+{{< /callout >}}
 
 ## The repository, as Flux sees it
 
@@ -393,13 +397,56 @@ of `security` — instead:
 
 `zitadel` depends on `infrastructure`, `security-openbao` and
 `security-public-certs` directly — it needs a database, OpenBao's secrets, and
-the Let's Encrypt issuer. Everything converges at the bottom: `tooling`
+the Let's Encrypt issuer. It reconciles only on the primary cloud: the
+other cluster ships it with `spec.suspend: true`. Everything converges at the bottom: `tooling`
 depends on `observability` and `infrastructure`; `apps` — the tenant-facing
 `App` claims — depends only on `tooling`.
 
-This is `aws-0`'s graph. `gcp-0` reconciles the same domains but not the same
-edges: `security` depends on `crds` rather than `eks-pod-identities`, and
-there is no `karpenter`, `eks-pod-identities` or `flux-previews` at all — see
+### On `gcp-0`
+
+`gcp-0` — the live cluster — reconciles the same domains but not the same
+edges. There is no `karpenter` (GKE's node auto-provisioning replaces it), no
+`eks-pod-identities` and no `flux-previews`; `security` hangs straight off
+`crds`; and the Gateways are two Kustomizations of their own, because on GKE
+they need OpenBao's certificates and the Tailscale operator before they can be
+programmed:
+
+```mermaid
+flowchart TD
+  namespaces --> crds
+  flux-sources --> crds
+  crds --> crossplane-controller --> crossplane-providers --> crossplane-configuration
+  crds --> security
+  security --> security-openbao
+  security --> security-public-certs
+  security --> flux-observability
+  security-openbao --> security-tailscale
+  security-openbao --> flux-operator
+  security-openbao --> flux-notifications
+  security-openbao --> security-openbao-snapshot
+  crossplane-configuration --> security-openbao-snapshot
+  namespaces --> infrastructure
+  crossplane-configuration --> infrastructure
+  security-openbao --> infrastructure-gapi
+  security-tailscale --> infrastructure-gapi
+  security-public-certs --> infrastructure-gapi-public
+  security-openbao --> observability-victoria-metrics-k8s-stack
+  observability-victoria-metrics-k8s-stack --> observability-victoria-traces
+  observability-victoria-metrics-k8s-stack --> observability-grafana-operator --> observability
+  infrastructure --> zitadel
+  security-openbao --> zitadel
+  security-public-certs --> zitadel
+  infrastructure --> tooling
+  security-openbao --> tooling
+  tooling --> apps
+  ai-gateway --> agent-platform
+  ai-gateway -.->|suspended| llm-platform
+```
+
+Two edges differ in a way that matters when wiring something new: `tooling`
+waits on `infrastructure` and `security-openbao`, **not** on `observability`,
+and `infrastructure` waits on `crossplane-configuration` directly. Re-derive it
+from `clusters/gcp-0/` before relying on an edge — see also
 [Cloud support]({{< relref "/docs/platform/foundations/cloud-support.md" >}}).
 
 ## Observing and operating
@@ -464,36 +511,44 @@ groups: `admin` to `cluster-admin`, and `backend`, `frontend` and `data` to
 `edit`. The full identity chain is in
 [Authentication]({{< relref "/docs/platform/security/authentication.md" >}}).
 
-**Headlamp** is the general-purpose cluster UI, and it carries a Flux plugin —
-`ghcr.io/headlamp-k8s/headlamp-plugin-flux`, pinned, installed by an init
-container alongside the cert-manager and AI-assistant plugins. It is the one to
-reach for when a Flux failure turns out not to be a Flux problem: the plugin
-puts Kustomization and HelmRelease state next to the Pods, Events and logs of
-whatever they created, without leaving the page.
+**Headlamp** is the general-purpose cluster UI. Plugins extend it, each one
+copied into a shared `emptyDir` by an init container on the HelmRelease
+(`tooling/base/headlamp/helmrelease.yaml`) before Headlamp starts:
 
-A second plugin is built here rather than pulled in: **`headlamp-plugin-app`**
-(source in `container-images/headlamp-plugin-app/`) gives the platform's own
-`App` claim a page of its own at `/c/main/apps/<namespace>/<name>` — its Ready
-and Synced conditions, a graph of exactly the resources that claim composed
-(nested `SQLInstance` and friends included), its pods and events, and links
-onward to Grafana and VictoriaLogs. It needs Headlamp 0.45.0 or later, which is
-the release that first exports the map's graph renderer to plugins, and which is
-what the HelmRelease pins. See
+| Plugin | Source | What it adds |
+|---|---|---|
+| Flux | `ghcr.io/headlamp-k8s/headlamp-plugin-flux`, pinned | Kustomization and HelmRelease state next to the Pods, Events and logs of whatever they created — the view to reach for when a Flux failure turns out not to be a Flux problem |
+| cert-manager | `ghcr.io/headlamp-k8s/headlamp-plugin-cert-manager`, pinned | Certificates, issuers and requests |
+| AI assistant | `ghcr.io/headlamp-k8s/headlamp-plugin-ai-assistant`, pinned | A chat panel over the cluster's resources |
+| App view | `headlamp-plugin-app`, built here (`container-images/headlamp-plugin-app/`) | A page per `App` claim — see below |
+| Crossplane trace | [`Smana/headlamp-crossplane-trace`](https://github.com/Smana/headlamp-crossplane-trace), a pinned GitHub release fetched with `curl` | The tree of any Crossplane v2 composite resource: the XR, every resource it composed, nested composites included, and each one's Ready and Synced conditions |
+
+**The App view** gives the platform's own `App` claim a page at
+`/c/main/apps/<namespace>/<name>` — its Ready and Synced conditions, a graph of
+exactly the resources that claim composed (nested `SQLInstance` and friends
+included), its pods and events, and links onward to Grafana and VictoriaLogs.
+It needs Headlamp 0.45.0 or later, the release that first exports the map's
+graph renderer to plugins, and which is what the HelmRelease pins. Its jump-off
+links come from a ConfigMap in `tooling` rendered per cluster
+(`tooling/base/headlamp/configmap-plugin-app.yaml`), and an App Wizard card
+opens it directly: the wizard builds the URL from the app's own namespace and
+name and never contacts a cluster itself. See
 [ADR-0035]({{< relref "/docs/decisions/0035-own-headlamp-plugin-for-the-app-view.md" >}}).
 
-It is loaded by a fourth init container on the HelmRelease, the same way the
-other three are, and its jump-off links come from a ConfigMap in `tooling`
-rendered per cluster. An App Wizard card opens it directly: the wizard builds
-the URL from the app's own namespace and name and never contacts a cluster
-itself.
+**The Crossplane trace** is the generic counterpart: where the App view knows
+one composition's shape, the trace walks any composite — an `SQLInstance`, an
+`EPI`, a `KVStore` — the way `crossplane beta trace` does on the command line.
+Reach for it when a claim is not Ready and you need the one composed resource
+that is holding it back.
 
-The two differ in what they can show *per person*. The Flux UI impersonates on
-both clusters. Headlamp does on `aws-0`, where EKS is configured to trust
-ZITADEL directly — but not on `gcp-0`, where GKE cannot be, so Headlamp sits
-behind oauth2-proxy and talks to the API server as its own ServiceAccount. The
-per-user RBAC tiers collapse to one there, which is the trade
-[ADR-0026]({{< relref "/docs/decisions/0026-headlamp-auth-proxy-on-gke.md" >}})
-records and accepts.
+Both UIs show each person what *their own* RBAC allows. The Flux UI
+impersonates the logged-in user on both clusters. Headlamp forwards the user's
+own token: on `aws-0` the ZITADEL token itself, which EKS trusts directly; on
+`gcp-0` a Google federated token that a small proxy exchanges it for behind
+oauth2-proxy, because GKE trusts no outside issuer. Either way the API server
+authorises a person, not Headlamp's ServiceAccount — see
+[Per-user RBAC]({{< relref "/docs/platform/security/per-user-rbac.md" >}}) and
+[ADR-0032]({{< relref "/docs/decisions/0032-workforce-identity-federation-for-gke-rbac.md" >}}).
 
 Flux also reports on itself: `flux/observability/` ships its Grafana
 dashboards and alert rules, and `flux/notifications/` sends reconciliation

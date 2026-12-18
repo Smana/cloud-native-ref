@@ -67,14 +67,12 @@ into a gate.
 
 A zero-trust claim is only worth reading if it also says where the model is
 relaxed. Three examples this repository documents rather than hides — two still
-open, and one that stayed on this list in the present tense until the work
-actually ran:
+open, and one closed by an offline signing ceremony:
 
 - **No root CA private key is in a networked store, on either cloud.** The AWS
   root used to sit in the live `pki_private_issuer` mount, imported inside a
-  bundle from `certificates/priv.aws.ogenki.io/root-ca`. The signing ceremony has
-  since been performed (2026-09-05; GCP's was 2026-08-25): the root signs each
-  cloud's intermediate offline, `opentofu/aws/openbao/management/pki.tf` imports
+  bundle from `certificates/priv.aws.ogenki.io/root-ca`. Since the signing
+  ceremony, the root signs each cloud's intermediate offline, `opentofu/aws/openbao/management/pki.tf` imports
   that signed intermediate rather than generating one, and the `root-ca` secret
   has been deleted. What remains online is the intermediate bundle. The root
   **certificate** is committed as `.github/openbao-root-ca.pem` so restores can be

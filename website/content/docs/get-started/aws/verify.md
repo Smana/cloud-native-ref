@@ -71,9 +71,10 @@ flux get kustomizations | grep -v True
 kubectl get events -n <namespace> --sort-by=.lastTimestamp | tail -20
 ```
 
-A from-scratch bootstrap on 2026-08-29 stalled at 16 of 29 with every message
-pointing at `security-openbao`. The actual error was an ExternalSecret asking for
-a key that did not exist, visible only in `security` namespace events.
+A typical stall: a from-scratch bootstrap halts at 16 of 29 Kustomizations with
+every message pointing at `security-openbao`, while the actual error is an
+ExternalSecret asking for a key that does not exist, visible only in `security`
+namespace events.
 {{< /callout >}}
 
 ## 3. Secrets

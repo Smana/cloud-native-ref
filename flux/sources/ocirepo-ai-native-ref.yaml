@@ -1,5 +1,5 @@
 # The AI platform (ADR-0057, split design H1). Suspended by default: a default deploy never fetches
-# it. aws-0 un-suspends it in its flux-sources Kustomization (its umbrellas are live).
+# it. Each cluster with live umbrellas un-suspends it in its flux-sources Kustomization.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:

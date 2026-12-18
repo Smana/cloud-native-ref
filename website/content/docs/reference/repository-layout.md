@@ -2,7 +2,7 @@
 title: Repository Layout
 weight: 10
 description: What lives where — top-level directories, the base/overlay pattern, and how a change maps to a domain.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Every deployable domain in this repository follows the same shape:
@@ -11,8 +11,9 @@ Every deployable domain in this repository follows the same shape:
 under `clusters/<cluster>/` (or a sibling `clusters/<cluster>-*/` for an opt-in
 umbrella) wires the overlay into the reconciliation graph.
 
-There are **two clusters**: `aws-0` and `gcp-0`. Both read the same `base/`
-directories, so a component is written once and overlaid twice. Infrastructure
+There are **two clusters**: `gcp-0`, the live one, and `aws-0`, torn down with
+its tree kept so it can be rebuilt. Both read the same `base/` directories, so a
+component is written once and overlaid twice. Infrastructure
 that predates Kubernetes — the VPC, the cluster itself, OpenBao — lives under
 `opentofu/<cloud>/` instead, orchestrated by Terramate.
 
@@ -55,8 +56,9 @@ snapshots, public certs, Tailscale) — usually because they need their own
 - **OpenTofu / Terramate** (`opentofu/`) provisions everything that has to
   exist *before* a Kubernetes API server does: the VPC, the cluster itself, and
   the OpenBao cluster. Split `opentofu/aws/`, `opentofu/gcp/` and
-  `opentofu/shared/` — the last holding the tailnet and the AWS↔GCP DNS
-  federation, which belong to neither cloud. See
+  `opentofu/shared/` — the last holding the tailnet and the AWS↔GCP
+  federation (Route 53 for `gcp-0`, Vertex AI for `aws-0`), which belong to
+  neither cloud. See
   [Commands]({{< relref "/docs/reference/commands.md" >}}).
 - **Flux / Kustomize** (everything else) reconciles the cluster once it
   exists. `clusters/aws-0/` and `clusters/gcp-0/` are the entry points each
@@ -77,6 +79,7 @@ independently of the base/overlay mechanism above:
   repository: `task ai:overlay` lays them over a checkout for CI, and
   `.gitignore` keeps them out. What runs where is on
   [AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}}).
+
 - **`opentofu/<lane>/**`** — the directory *is* the cloud selector. Stacks
   under `aws/` and `gcp/` run only when `TM_CLOUD` names their lane (it defaults
   to `aws`); anything under `shared/` is owned by neither cloud and always runs.

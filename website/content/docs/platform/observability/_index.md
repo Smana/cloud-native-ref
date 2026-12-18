@@ -2,16 +2,18 @@
 title: Observability
 weight: 40
 description: VictoriaMetrics, VictoriaLogs, and VictoriaTraces under one Grafana, the SRE agent that reacts to their alerts, and the retention each signal deliberately runs.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 `observability/base/` holds eight component directories, and **all eight are
-wired into Flux**. (A ninth, `grafana-oncall`, sat fully built but referenced
-by no `Kustomization` for its entire life; it was removed on 2026-08-29 —
-[ADR-0029]({{< relref "/docs/decisions/0029-runlore-over-grafana-oncall.md" >}})
-records why RunLore plus Slack carry the incident flow instead.) `runlore`
-runs on **both** clusters: its identity is an EKS Pod Identity on `aws-0` and
-a `GCPWorkloadIdentity` claim on `gcp-0` (`observability/gcp-0/runlore/`).
+wired into Flux**. There is no on-call product: RunLore plus Slack carry the
+incident flow
+([ADR-0029]({{< relref "/docs/decisions/0029-runlore-over-grafana-oncall.md" >}})).
+`runlore` runs on **both** clusters: its identity is an EKS Pod Identity on
+`aws-0` and a `GCPWorkloadIdentity` claim on `gcp-0`
+(`observability/gcp-0/runlore/`). The AI platform's artifact adds its own
+dashboards and alert rules beside these; they are authored in ai-native-ref and
+evaluated by the same VMAlert instances.
 Two components are deliberately not applied on `gcp-0`: `loggen` (a synthetic
 demo generator, `aws-0` only) and `metrics-server` (GKE ships its own as a
 managed addon) — both reasons are recorded in the header of
@@ -50,8 +52,9 @@ VictoriaLogs — one authoring surface for both signals.
 Each signal still runs its **own** `VMAlert` instance, because each needs its
 own datasource: the one bundled with `victoria-metrics-k8s-stack` evaluates
 the PromQL rules, and `vmalert-vlsingle.yaml` defines a second, scoped by
-`ruleSelector.matchLabels.vmlog: "true"`, that evaluates the LogsQL ones. A
-rule missing that label is invisible to it. See
+`ruleSelector.matchLabels.vmlog: "true"`, that evaluates the LogsQL ones — from
+any namespace, so another repository's LogsQL rules are picked up too. A rule
+missing that label is invisible to it. See
 [`loggen`'s alert]({{< relref "/docs/platform/observability/logs.md#alerting-on-logs" >}})
 for a concrete `type: vlogs` example. The comparison against Prometheus, Loki
 and Tempo — including what was given up — is recorded in
@@ -96,16 +99,20 @@ component directories — `helmrelease-vmsingle.yaml`/`helmrelease-vlsingle.yaml
 (active) and `helmrelease-vmcluster.yaml`/`helmrelease-vlcluster.yaml`
 (present on disk, commented out of the `Kustomization`). The cluster charts
 are pre-configured (replication factor 2, HPA 2→10 on `vlselect`/`vlinsert`,
-zone-aware anti-affinity), and since 2026-08-30 the Vector pipeline is shared
-between both VictoriaLogs variants via the `vl-common-helm-values` ConfigMap
-(`valuesFrom`), so switching modes can no longer silently drop it. Nothing
-currently runs the cluster charts — this cluster runs single-node
-VictoriaMetrics and single-node VictoriaLogs at retention values that are
-deliberate as of 2026-08-30: metrics `14d` (for the repo's whole prior life
-it was `1d`, commented "Minimal retention, for tests only"), logs `7d`
-capped at `retentionDiskSpaceUsage: 8GiB`, traces `3d`. Scale-out is a
-matter of un-commenting the four cluster-mode lines per component's
-`kustomization.yaml`, not a rewrite.
+zone-aware anti-affinity), and the Vector pipeline is shared between both
+VictoriaLogs variants via the `vl-common-helm-values` ConfigMap
+(`valuesFrom`), so switching modes cannot silently drop it. Nothing currently
+runs the cluster charts — each cluster runs single-node VictoriaMetrics,
+VictoriaLogs and VictoriaTraces at deliberate retention values:
+
+| Signal | Retention | Cap |
+|---|---|---|
+| Metrics | `14d` | the 10Gi PVC; VictoriaMetrics has no disk-based cap |
+| Logs | `7d` | `retentionDiskSpaceUsage: 8GiB` |
+| Traces | `3d` | — |
+
+Scale-out is a matter of un-commenting the cluster-mode lines in each
+component's `kustomization.yaml`, not a rewrite.
 
 {{< cards >}}
   {{< card link="/docs/platform/observability/metrics/" title="Metrics" icon="chart-bar" subtitle="VictoriaMetrics single vs cluster mode, metrics-server, and the VMServiceScrape/VMScrapeConfig scrape mechanisms." >}}

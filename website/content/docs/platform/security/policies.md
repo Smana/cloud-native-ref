@@ -2,7 +2,7 @@
 title: Policies
 weight: 30
 description: Kyverno admission policies, CiliumNetworkPolicy default-deny, RBAC, and the pod security context baseline enforced on every workload.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Where [OpenBao]({{< relref "/docs/platform/security/openbao.md" >}}) and
@@ -14,17 +14,38 @@ this page is how the platform implements them.
 
 ## Admission: Kyverno
 
-Two `HelmRelease`s in `security/base/kyverno/`: the `kyverno` controller
-(chart 3.9.2) and `kyverno-policies` (chart 3.9.2) — the
-upstream policy pack that implements the Kubernetes Pod Security Standards
-as `ClusterPolicy` resources. `kyverno-policies` installs with `values: {}` —
-no policy overrides at all — so the enforced set and its failure action (audit
-vs. enforce) come from the chart's own defaults rather than being hand-picked
-here. The controller release is not empty: it sets `fullnameOverride` and
-`crds.install: false`, and nothing else.
-`crds.install: false` on the controller — the CRDs are managed separately,
-under `crds/base/`, alongside every other CRD this repository installs
-ahead of the controllers that consume them.
+Two `HelmRelease`s in `security/base/kyverno/`, both on the same chart version:
+
+| Release | What it installs | Values worth knowing |
+|---|---|---|
+| `kyverno` | The controllers: admission, background, cleanup, reports | `crds.install: false`; two admission replicas with a PDB (`minAvailable: 1`) and the `platform-critical` PriorityClass; `uninstall.disableHooks: true` |
+| `kyverno-policies` | The upstream pack implementing the Kubernetes Pod Security Standards as `ClusterPolicy` resources | `values: {}` — the enforced set and its failure action (audit vs. enforce) are the chart's defaults, not hand-picked here |
+
+Policies written for this platform, rather than inherited from the pack, come
+with the AI platform: its artifact adds Kyverno `ValidatingPolicy` resources in
+`Deny` mode that keep agent runs from importing secrets or minting the token
+audiences reserved for agents
+([host contract](https://airef.ogenki.io/docs/reference/host-contract/)).
+
+The CRDs come from `crds/base/kustomization-kyverno.yaml`, alongside every
+other CRD this repository installs ahead of the controller that consumes it.
+The controller's other settings each guard a failure mode:
+
+- **The admission webhooks fail closed.** With no ready endpoint, the API
+  server rejects every matching create cluster-wide. Two replicas spread
+  across nodes and a PodDisruptionBudget mean one lost node or spot instance
+  never empties the Service.
+- **`platform-critical` keeps the webhook from being preempted first.**
+  `security/base/kyverno/priorityclass.yaml` defines it at `1000000000`, the
+  highest value a user-defined class may take. At priority 0 a DaemonSet pod
+  landing during a rebuild can evict the admission controller, and any Helm
+  install that hits the gap fails. It is not `system-cluster-critical` because
+  GKE restricts the `system-*` classes outside `kube-system`.
+- **`uninstall.disableHooks: true`** stops Helm's remediation from looping. The
+  chart's pre-delete hook scales the admission controller to zero through the
+  `kyverno-admission-controller` ServiceAccount, which does not exist after a
+  failed install — without the flag, every uninstall-and-retry waits out the
+  hook's five-minute timeout and fails again.
 
 ## Network: CiliumNetworkPolicy default-deny
 
@@ -62,6 +83,12 @@ of the traps that show up once you write these for real:
   and IAM is scoped. Every other port stays denied. A long-lived serving
   workload doesn't get this exception — it gets a tighter `toFQDNs` rule or
   two separate policies.
+- **A Tailscale egress proxy may be the first hop.** When the `openbao`
+  Service takes its remote form (`security/base/openbao-endpoint/remote`), the
+  name resolves to the Tailscale operator's egress `ProxyGroup`, so the policy
+  allows the `ts-proxies` pods — with no port, because the operator maps 8200
+  onto a container port it picks itself, and Cilium matches egress after
+  service translation.
 
 ```yaml
 apiVersion: cilium.io/v2
@@ -88,6 +115,10 @@ spec:
     - toCIDR: ["${openbao_cidr}"]                  # VPC CIDR on AWS, node subnet on GCP
       toPorts:
         - ports: [{ port: "8200", protocol: TCP }]  # OpenBao, via the internal LB
+    - toEndpoints:                                  # OpenBao, via a Tailscale egress proxy
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: tailscale
+            k8s:tailscale.com/parent-resource: ts-proxies
     - toEntities: [world]
       toPorts:
         - ports: [{ port: "443", protocol: TCP }]   # S3 / STS — bounded, see above
@@ -128,17 +159,19 @@ blocks is worse than none.
 |---|---|---|
 | `flux schema validate` | Every rendered manifest, with `skipMissingSchemas: false` in `.fluxschema.yml` — an unknown Kind **fails** the build rather than being skipped | **Yes** |
 | Polaris | The *rendered* bundle rather than the source tree — the repository holds a handful of raw workloads, the render holds dozens | **Yes** |
-| `detect-secrets` | Staged changes, pre-commit, before the push | **Yes**, locally |
-| Trivy | Filesystem scan of the repository (`scan-type: fs`), `CRITICAL,HIGH`, `ignore-unfixed: true` | No — uploads SARIF to GitHub Security |
+| `detect-secrets` | Staged changes locally, and every file in CI's `pre-commit` job, against `.secrets.baseline` | **Yes** |
+| Trivy, repository | Filesystem scan (`scan-type: fs`), `CRITICAL,HIGH`, `ignore-unfixed: true` | No — uploads SARIF to GitHub Security |
+| Trivy, images | Each image under `container-images/`, after `build-container-images.yml` pushes it, `HIGH,CRITICAL`, `ignore-unfixed: true` | No — uploads SARIF to GitHub Security |
 | Checkov | `terraform,secrets` frameworks, `soft_fail: true` | No — advisory |
 | TruffleHog | The push range in CI, `--only-verified` | No — reports verified findings |
 
 Two gaps are worth stating plainly rather than leaving a reader to infer them
 from the table:
 
-**No container image is scanned anywhere in CI.** Trivy is pointed at the
-filesystem, not at images. Harbor is the registry, and it carries no explicit
-Trivy configuration in
+**Only the images this repository builds are scanned, and only after they are
+pushed.** The scan reports; it never stops a push or a deploy. Third-party
+images pulled by Helm charts are not scanned in CI at all. Harbor is the
+registry, and it carries no explicit Trivy configuration in
 `tooling/base/harbor/helmrelease-harbor.yaml` — whatever the chart defaults to
 is what runs, and nothing here asserts it.
 
@@ -151,8 +184,9 @@ arguments would give the opposite impression.
 
 Cluster role bindings follow groups sourced from ZITADEL, not individual
 users — `security/base/rbac/admin.yaml` binds the `admin` OIDC group to
-`cluster-admin`, and that's the only binding in the platform wider than
-namespace scope:
+`cluster-admin` (`security/gcp-0/rbac/admin.yaml` is GKE's equivalent, see
+[Per-user RBAC]({{< relref "/docs/platform/security/per-user-rbac.md" >}})).
+It is the only binding for humans wider than namespace scope:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -166,6 +200,7 @@ subjects:
 roleRef:
   kind: ClusterRole
   name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io
 ```
 
 Every other service account is scoped to its own namespace — the

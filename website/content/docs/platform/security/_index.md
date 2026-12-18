@@ -2,10 +2,14 @@
 title: Security
 weight: 30
 description: OpenBao's PKI and secrets engine, how External Secrets and cert-manager consume it, and the admission and network policies enforced on top.
-lastVerified: 2026-08-27
+lastVerified: 2026-12-18
 ---
 
-Layers, each consuming the one before it: [OpenBao]({{< relref "/docs/platform/security/openbao.md" >}})
+Sign-in comes first: [Authentication]({{< relref "/docs/platform/security/authentication.md" >}})
+is ZITADEL, the one identity provider every human login goes through, and
+[Per-user RBAC]({{< relref "/docs/platform/security/per-user-rbac.md" >}}) is how
+that identity reaches the Kubernetes API on each cloud. Then the layers, each
+consuming the one before it: [OpenBao]({{< relref "/docs/platform/security/openbao.md" >}})
 is the cluster's secrets and PKI backend; [Secrets]({{< relref "/docs/platform/security/secrets.md" >}})
 covers where a credential lives, who may read and write it, and what a developer
 writes to give an application one of its own; [PKI & Secrets]({{< relref "/docs/platform/security/pki-and-secrets.md" >}})
@@ -30,7 +34,10 @@ this section links to it rather than restating it.
 
 {{< cards >}}
   {{< card link="/docs/platform/security/openbao-architecture/" title="OpenBao Architecture" icon="map" subtitle="Start here: why the store of record survives a platform destroyed nightly — the lineage, rehydrate-at-boot, cross-cloud fallback." >}}
-  {{< card link="/docs/platform/security/openbao/" title="OpenBao" icon="lock-closed" subtitle="Namespace layout, the lineage, operator login, JWT machine auth, backup and restore, and the 2.6.x parallelism constraint." >}}
-  {{< card link="/docs/platform/security/pki-and-secrets/" title="PKI & Secrets" icon="key" subtitle="The three-tier PKI chain, how cert-manager issues from it, and how External Secrets syncs credentials from AWS." >}}
+  {{< card link="/docs/platform/security/openbao/" title="OpenBao" icon="lock-closed" subtitle="Mounts, the lineage, operator login, JWT machine auth, backup and restore, and what differs on GCP." >}}
+  {{< card link="/docs/platform/security/authentication/" title="Authentication" icon="identification" subtitle="ZITADEL on the primary cloud, Google Workspace upstream, and the groups and roles claims every app reads." >}}
+  {{< card link="/docs/platform/security/per-user-rbac/" title="Per-user RBAC" icon="user" subtitle="Your own identity on the Kubernetes API: OIDC on EKS, Workforce Identity Federation and a token exchange on GKE." >}}
+  {{< card link="/docs/platform/security/secrets/" title="Secrets" icon="key" subtitle="Where a credential lives, who may read and write it, and how an app gets one of its own." >}}
+  {{< card link="/docs/platform/security/pki-and-secrets/" title="PKI & Secrets" icon="badge-check" subtitle="The three-tier PKI chain, how cert-manager issues from it, and the bootstrap tier External Secrets syncs from the cloud's store." >}}
   {{< card link="/docs/platform/security/policies/" title="Policies" icon="shield-check" subtitle="Kyverno admission policies, CiliumNetworkPolicy default-deny, and the pod security context baseline." >}}
 {{< /cards >}}

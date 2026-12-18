@@ -2,26 +2,40 @@
 title: PKI & Secrets
 weight: 20
 description: The three-tier PKI chain OpenBao issues from, how cert-manager and External Secrets pull from it, and how the chain rotates. One offline root signs both clouds' intermediates; its private key has never been in either cloud.
-lastVerified: 2026-09-08
+lastVerified: 2026-12-18
 ---
 
 Every internal TLS certificate on this platform — Gateway API listeners,
 service-to-service TLS — traces back to one private PKI hosted in
 [OpenBao]({{< relref "/docs/platform/security/openbao.md" >}}). Nothing here
-is a public CA: `bao.priv.aws.ogenki.io` and everything it signs is only
-meaningful inside the tailnet.
+is a public CA: `bao.priv.gcp.ogenki.io`, `bao.priv.aws.ogenki.io` and everything
+they sign are only meaningful inside the tailnet.
 
 ## The three-tier chain
 
-```
-Root CA  →  Intermediate CA  →  Issuer CA (OpenBao pki_private_issuer)  →  Leaf certificates
+```mermaid
+flowchart LR
+  root["Ogenki Root CA<br/>offline medium, never in a cloud"]
+  aws["AWS intermediate<br/>pki_private_issuer on aws-0's OpenBao"]
+  gcp["GCP intermediate<br/>pki_private_issuer on gcp-0's OpenBao"]
+  cm["cert-manager<br/>ClusterIssuer openbao"]
+  leaf["Leaf certificates<br/>Gateway listeners, service TLS"]
+  srv["OpenBao server leaf<br/>issued offline, before the cluster exists"]
+  root -->|signs once per lineage| aws
+  root -->|signs once per lineage| gcp
+  aws --> srv
+  gcp --> srv
+  cm -->|"sign/ogenki, JWT login"| gcp
+  gcp -->|issues| leaf
 ```
 
-A Root CA at the top, an Intermediate CA in the middle, end-entity leaf
-certificates at the bottom. The Root CA issues only to the Intermediate; the
-Intermediate is what OpenBao's `pki_private_issuer` mount imports as its
-signing certificate and uses to issue every leaf, which keeps
-revocation/rotation scoped to the tier that actually changed.
+A root CA at the top, one intermediate per cloud in the middle, end-entity leaf
+certificates at the bottom. The root issues only to the intermediates; each
+intermediate is what that cloud's OpenBao imports into its `pki_private_issuer`
+mount and uses to issue every leaf, which keeps revocation and rotation scoped
+to the tier that actually changed. (The diagram draws cert-manager against
+`gcp-0`, the live cluster; `aws-0` is the same shape against its own
+intermediate.)
 
 {{< callout type="info" >}}
 **The signing ceremony has run on both clouds.** One offline root now signs both
@@ -38,8 +52,7 @@ What that means concretely, and how to check it rather than take it on trust:
   verifies the **AWS** issuer against that committed root on every run — under
   `set -euo pipefail` with no `continue-on-error`, so a chain that does not
   verify fails the job.
-- The **GCP** intermediate came out of the same 2026-08-25 ceremony, under the
-  same root: the committed certificate's `notBefore` is `Aug 24 21:58:25 2026`.
+- The **GCP** intermediate came out of the same ceremony, under the same root.
   Nothing re-checks that continuously the way the drill does for AWS — to
   confirm it by hand, chain `openbao-priv-gcp-ca-chain` against the same file.
 
@@ -55,8 +68,8 @@ The root CA is generated once, on an offline medium, with `openssl` — EC keys
 
 {{< callout type="warning" >}}
 **Run this block only when creating a brand-new lineage.** The root already
-exists — the 2026-08-25 ceremony produced `CN=Ogenki Root CA`, valid to
-**2036-08-24**, and GCP's intermediate is already signed by it. Adding a cloud,
+exists — `CN=Ogenki Root CA`, valid to **2036-08-24** — and both clouds'
+intermediates are signed by it. Adding a cloud,
 re-issuing an intermediate or re-issuing a leaf all reuse that root; none of
 them generate one.
 
@@ -82,8 +95,9 @@ openssl req -x509 -new -nodes -key root-ca-key.pem -sha384 -days 3653 \
 
 RFC 5280 requires `keyUsage` on a CA that signs certificates, and strict clients
 (Python ≥ 3.13, `openssl verify -x509_strict`) reject a root without it. The
-current root predates this flag and lacks it; its rotation is tracked in
-[#2350](https://github.com/Smana/cloud-native-ref/issues/2350).
+current root predates this flag and lacks it
+(`openssl x509 -in .github/openbao-root-ca.pem -noout -ext keyUsage` prints
+nothing); re-issuing it with the flag is open work.
 
 Its private key never leaves that medium. A **new intermediate per lineage** is
 signed there too, and only the intermediate's own certificate and key come
@@ -327,10 +341,8 @@ certificate trusted by `curl` and Chrome is still rejected there. Import it unde
 Both clouds now chain to the same offline root
 ([ADR-0033]({{< relref "/docs/decisions/0033-openbao-store-of-record-lineage.md" >}})),
 so **one import covers both** — that root certificate is also committed as
-`.github/openbao-root-ca.pem`. This was two imports until the AWS ceremony ran on
-2026-09-05, when the AWS chain still descended from its own root; if you are
-looking at an older cluster, import both files above and you are covered under
-either state.
+`.github/openbao-root-ca.pem`, and importing it directly works as well as
+either fetched chain.
 
 Nothing else on your machine needs the file afterwards. The OpenBao management
 stack fetches its own copy into a gitignored `.tls/` directory at apply time —
@@ -366,7 +378,8 @@ A `ClusterIssuer` reaches OpenBao by the **neutral in-cluster name**
 `openbao.security.svc.cluster.local` — an `ExternalName` Service in
 `security/base/openbao-endpoint/` that a cluster points at its own cloud's
 load balancer (local form) or, through the Tailscale operator's egress
-`ProxyGroup`, at the other cloud's (remote form). It authenticates with a
+`ProxyGroup`, at the other cloud's (remote form). Both clusters carry the same
+issuer, `security/gcp-0/openbao/openbao-clusterissuer.yaml` and its `aws-0` twin. It authenticates with a
 **projected ServiceAccount token** against `jwt/<cluster>`: cert-manager
 requests a 10-minute token with audience `openbao` for its own ServiceAccount
 and POSTs it with the role name. No AppRole, no `SecretID`, nothing synced. The
@@ -388,9 +401,9 @@ spec:
   secretName: foobar-tls
   duration: 2160h # 90d
   renewBefore: 360h # 15d
-  commonName: foobar.priv.aws.ogenki.io
+  commonName: foobar.priv.gcp.ogenki.io
   dnsNames:
-    - foobar.priv.aws.ogenki.io
+    - foobar.priv.gcp.ogenki.io
     - foobar.security.svc.cluster.local
   issuerRef:
     name: openbao
@@ -408,14 +421,16 @@ Gateway picks up the new `Secret` without a redeploy.
 Where cert-manager pulls certificates *out* of OpenBao's PKI, External Secrets
 Operator pulls arbitrary credentials into the cluster. **Most of them now come
 from OpenBao itself** — see [Secrets]({{< relref "/docs/platform/security/secrets.md" >}})
-for the three mounts (`platform/`, `apps/` and the agents' own `agents/`), who may
+for the four mounts (`platform/`, `apps/`, and the `agents/` and `merge-gate/`
+mounts kept for one consumer each), who may
 read each one, and what a developer writes to give an application a secret.
 
 What remains on the cloud's managed store is the **bootstrap tier**: the CA chain
 above, OpenBao's own server certificate, the root token and recovery keys — every
 value that has to be read *before* OpenBao has an API — plus a few
 runtime-generated database credentials. That tier is served by the store below,
-which is the one this section describes and the only one that predates the move:
+which is the one this section describes and the only one that predates the move.
+On `aws-0` it reads AWS Secrets Manager:
 
 ```yaml
 apiVersion: external-secrets.io/v1
@@ -460,8 +475,12 @@ baked in once.
 
 ## Rotation
 
-Nothing here rotates itself yet. The intermediate is a manual re-import into
-`pki_private_issuer` when it approaches its `days` expiry; leaf certificates
-rotate automatically through cert-manager's `renewBefore`. Treat the
-Root/Intermediate chain's expiry the same way as any other operational
-calendar item — there's no alert wired to it today.
+| Tier | Lifetime | How it rotates |
+|---|---|---|
+| Root CA | 10 years (to 2036-08-24) | By hand, on the offline medium; every intermediate is re-signed after |
+| Intermediate, per cloud | 5 years (`-days 1827`) | By hand: re-run the intermediate block, store the new bundle, re-apply the management stack to re-import it into `pki_private_issuer` |
+| OpenBao server leaf | 825 days | By hand, with the intermediate's key, then a cluster-stack redeploy |
+| Leaf certificates | 90 days in the example above | Automatically, by cert-manager at `renewBefore` |
+
+Only the last row rotates itself. Treat the root and intermediate expiry as
+operational calendar items — there is no alert wired to them.

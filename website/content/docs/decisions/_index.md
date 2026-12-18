@@ -2,7 +2,7 @@
 title: Decisions
 weight: 60
 description: Architecture decision records — what was chosen, and what it was chosen over.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 Architecture decision records for the choices that would otherwise need
@@ -41,10 +41,13 @@ single-file fixes never need one.
 
 ## The records
 
-The AI platform's records (0003, 0004, 0021, 0041 onwards marked ↗) moved with it to
-[airef.ogenki.io](https://airef.ogenki.io/docs/decisions/), numbers unchanged
-([ADR-0057](https://airef.ogenki.io/docs/decisions/0057-ai-platform-own-repository/)). New AI records
-are numbered there.
+Records marked ↗ live elsewhere, numbers unchanged. Model serving and the
+host integration (0003, 0004, 0021, 0046, 0050, 0054, 0057) moved with the AI platform to
+[airef.ogenki.io](https://airef.ogenki.io/docs/decisions/)
+([ADR-0057](https://airef.ogenki.io/docs/decisions/0057-ai-platform-own-repository/)). Maku's own
+product records (0041 to 0045, 0048, 0049, 0051, 0053, 0056 and later) live on
+[maku.build](https://maku.build/docs/decisions/), where new Maku records are numbered. Records
+about this platform, including how it hosts Maku in the cloud, stay here.
 
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
@@ -88,21 +91,21 @@ are numbered there.
 | [0038]({{< relref "/docs/decisions/0038-agent-instructions-in-agents-md.md" >}}) | Agent instructions and skills are authored once in the open formats, with the Claude-specific paths as symlinks | Accepted | 2026-09-17 |
 | [0039]({{< relref "/docs/decisions/0039-go-task-as-the-entry-point.md" >}}) | go-task is the entry point to the scripts, locally and in CI, and no script depends on it | Accepted | 2026-09-17 |
 | [0040]({{< relref "/docs/decisions/0040-vendor-kubernetes-event-exporter-manifests.md" >}}) | Vendor kubernetes-event-exporter as plain manifests instead of a Helm chart | Accepted | 2026-09-21 |
-| [0041 ↗](https://airef.ogenki.io/docs/decisions/0041-agent-sandbox-gvisor-al2023/) | Coding agents run in agent-sandbox Sandboxes under gVisor, on a dedicated spot pool per cloud, with OpenHands as the harness profile | Accepted | 2026-09-26 |
-| [0042 ↗](https://airef.ogenki.io/docs/decisions/0042-agent-router-identity-gateway/) | Agent Router is the agents' identity gateway, with role and data class encoded in the token audience and an in-pod proxy holding the tokens | Partly superseded by [0053](https://airef.ogenki.io/docs/decisions/0053-agent-router-on-agentgateway/): Option 1, agent router only | 2026-09-26 |
-| [0043 ↗](https://airef.ogenki.io/docs/decisions/0043-octo-sts-for-agent-github-tokens/) | Agents get GitHub tokens from a self-hosted octo-sts, scoped per repository and role, and two rulesets confine their App to agent branches and no tags | Accepted | 2026-09-26 |
-| [0044 ↗](https://airef.ogenki.io/docs/decisions/0044-room-session-protocol/) | Rooms are an AHP-shaped log we own, stored in CNPG, fanned out with Postgres LISTEN/NOTIFY | Accepted | 2026-09-27 |
-| [0045 ↗](https://airef.ogenki.io/docs/decisions/0045-merge-policy-gate/) | palantir/policy-bot, required through a repository ruleset, decides which agent PRs merge | Accepted | 2026-09-27 |
+| [0041 ↗](https://maku.build/docs/decisions/0041-agent-sandbox-gvisor-al2023/) | Coding agents run in agent-sandbox Sandboxes under gVisor, on a dedicated spot pool per cloud, with OpenHands as the harness profile | Accepted; partly superseded: each run is now its own gVisor pod | 2026-09-26 |
+| [0042 ↗](https://maku.build/docs/decisions/0042-agent-router-identity-gateway/) | Agent Router is the agents' identity gateway, with role and data class encoded in the token audience and an in-pod proxy holding the tokens | Partly superseded by [0053](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/); runs now call the model gateway with their own token | 2026-09-26 |
+| [0043 ↗](https://maku.build/docs/decisions/0043-octo-sts-for-agent-github-tokens/) | Agents get GitHub tokens from a self-hosted octo-sts, scoped per repository and role, and two rulesets confine their App to agent branches and no tags | Partly superseded: the factory mints run tokens; the two rulesets stand | 2026-09-26 |
+| [0044 ↗](https://maku.build/docs/decisions/0044-room-session-protocol/) | Rooms are an AHP-shaped log we own, stored in CNPG, fanned out with Postgres LISTEN/NOTIFY | Accepted | 2026-09-27 |
+| [0045 ↗](https://maku.build/docs/decisions/0045-merge-policy-gate/) | palantir/policy-bot, required through a repository ruleset, decides which agent PRs merge | Accepted; policy-bot now feeds Maku's merge gate, and the required check is `maku/merge-gate` | 2026-09-27 |
 | [0046 ↗](https://airef.ogenki.io/docs/decisions/0046-frontier-providers-zai-and-bedrock/) | Frontier models through Z.ai and keyless Anthropic per cloud (Bedrock on aws-0, Vertex on gcp-0) | Partly superseded by [0054](https://airef.ogenki.io/docs/decisions/0054-agent-model-providers-anthropic-direct/): internal-data provider only | 2026-09-25 |
 | 0047 | Reserved, not yet written: how a request's complexity is classified for routing (SP4) | Reserved | — |
-| [0048 ↗](https://airef.ogenki.io/docs/decisions/0048-agent-factory-orchestrator/) | A custom Task controller with Kueue admission orchestrates the agent factory | Accepted | 2026-09-27 |
-| [0049 ↗](https://airef.ogenki.io/docs/decisions/0049-room-client-and-human-auth/) | Humans reach rooms through a web UI the broker serves, behind oauth2-proxy | Accepted | 2026-09-27 |
-| [0050 ↗](https://airef.ogenki.io/docs/decisions/0050-token-budgets-envoy-gateway-rate-limit/) | Token budgets on Envoy Gateway's global rate limit, costed from response metadata | Partly superseded by [0053](https://airef.ogenki.io/docs/decisions/0053-agent-router-on-agentgateway/): Option 1, agent router only | 2026-09-25 |
-| [0051 ↗](https://airef.ogenki.io/docs/decisions/0051-otel-collector-agent-trace-gate/) | An OpenTelemetry Collector is the agent trace gate | Accepted | 2026-09-27 |
-| [0053 ↗](https://airef.ogenki.io/docs/decisions/0053-agent-router-on-agentgateway/) | The agent router runs on agentgateway, pinned to a minor that passes our live gate; ai-gateway stays on Envoy Gateway | Accepted | 2026-10-01 |
+| [0048 ↗](https://maku.build/docs/decisions/0048-agent-factory-orchestrator/) | A custom Task controller with Kueue admission orchestrates the agent factory | Accepted; partly superseded: a ResourceQuota replaces Kueue admission | 2026-09-27 |
+| [0049 ↗](https://maku.build/docs/decisions/0049-room-client-and-human-auth/) | Humans reach rooms through a web UI the broker serves, behind oauth2-proxy | Accepted | 2026-09-27 |
+| [0050 ↗](https://airef.ogenki.io/docs/decisions/0050-token-budgets-envoy-gateway-rate-limit/) | Token budgets on Envoy Gateway's global rate limit, costed from response metadata | Partly superseded by [0053](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/): Option 1, agent router only | 2026-09-25 |
+| [0051 ↗](https://maku.build/docs/decisions/0051-otel-collector-agent-trace-gate/) | An OpenTelemetry Collector is the agent trace gate | Accepted | 2026-09-27 |
+| [0053 ↗](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/) | The agent router runs on agentgateway; ai-gateway stays on Envoy Gateway | Accepted; partly superseded: runs call the model gateway, also on agentgateway | 2026-10-01 |
 | [0054 ↗](https://airef.ogenki.io/docs/decisions/0054-agent-model-providers-anthropic-direct/) | Internal agent work calls the Anthropic API directly; public work stays on Z.ai, with OpenRouter optional | Accepted | 2026-10-01 |
-| [0056 ↗](https://airef.ogenki.io/docs/decisions/0056-local-first-factory-ux/) | The factory is driven from the developer's local agent through a skill and `maku` (then `roomctl`), and a room is as visible as its repo on GitHub | Accepted | 2026-10-08 |
+| [0056 ↗](https://maku.build/docs/decisions/0056-local-first-factory-ux/) | The factory is driven from the developer's local agent, and a room is as visible as its repo | Accepted; partly superseded by [0059](https://maku.build/docs/decisions/0059-factory-from-your-coding-agent/) | 2026-10-08 |
 | [0057 ↗](https://airef.ogenki.io/docs/decisions/0057-ai-platform-own-repository/) | The AI platform moves to its own repository, consumed by cloud-native-ref as a pinned artifact | Accepted | 2026-10-12 |
-| [0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}}) | aws-0 reaches Vertex AI through Workload Identity Federation on an AWS role | Proposed | 2026-11-26 |
+| [0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}}) | aws-0 reaches Vertex AI through Workload Identity Federation on an AWS role | Accepted | 2026-11-26 |
 
 Starting a new one? Copy the [template]({{< relref "/docs/decisions/template.md" >}}).

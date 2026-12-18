@@ -2,7 +2,7 @@
 title: OpenBao cross-cloud failover
 weight: 60
 description: Bring the GCP standby up from the mirrored snapshot under the AWS seal, repoint the surviving cluster, and fail back.
-lastVerified: 2026-09-02
+lastVerified: 2026-12-18
 ---
 
 The active OpenBao runs on AWS and serves both clusters. Its durable form is
@@ -13,6 +13,14 @@ snapshot bucket `eu-west-3-ogenki-openbao-snapshot`, to be mirrored into
 one hour after the snapshot CronJob's 04:00 UTC run.
 
 {{< callout type="info" >}}
+**This is the two-cloud posture.** While `aws-0` is torn down and GCP is the
+primary cloud, `gcp-0` runs on its own OpenBao alone, which rehydrates from the
+newest `-gcpckms` snapshot on every deploy (see
+[Starting a GCP-only lineage](#starting-a-gcp-only-lineage) below). The failover
+on this page applies when `aws-0` runs again and the AWS region is lost.
+{{< /callout >}}
+
+{{< callout type="info" >}}
 **Check that the mirror is actually running before you rely on it.**
 `google_storage_transfer_job.s3_mirror` in
 `opentofu/gcp/openbao/lineage/transfer.tf` carries
@@ -20,8 +28,8 @@ one hour after the snapshot CronJob's 04:00 UTC run.
 `aws_mirror_role_arn` in that stack's `variables.tfvars` silently means *no
 mirror job at all* — the GCS bucket then sits empty or stale and the real RPO is
 "whenever someone last copied an object across by hand", not 24 h. The value is
-set, and the mirror was last verified on 2026-09-05 with the same object on both
-sides at 74785 bytes. Confirm it for yourself in one command:
+set, but a job that exists can still have stopped copying. Confirm it in one
+command:
 
 ```bash
 diff <(aws s3 ls s3://eu-west-3-ogenki-openbao-snapshot/ | awk '{print $3, $4}') \
@@ -201,7 +209,7 @@ provisioner defaults to `aws` and prints `[skip]`.
 
    The MIG will not race you while it is stopped: `compute.tf` sets **no**
    `auto_healing_policies`, deliberately — the comment there records the
-   2026-08-25 incident that decided it. Auto-healing would `RECREATE` the
+   incident that decided it. Auto-healing would `RECREATE` the
    instance and wipe the `auto_delete = true` data disk holding the Raft store.
 
 4. **Repoint the surviving cluster.** For `gcp-0` itself nothing changes: its
@@ -453,8 +461,8 @@ Every later boot restores the newest `-gcpckms` object — until the daily S3→
 mirror makes an `-awskms` object the newest, which it does whenever the AWS
 lineage's last snapshot postdates GCP's, and the deploy then refuses on the seal. Name
 the object to restore with `OPENBAO_SNAPSHOT_KEY=<timestamp>-gcpckms.snap`; the
-name is checked against the listing before anything changes, and the gcp-0
-rebuild of 2026-10-17 restored this way. `OPENBAO_SNAPSHOT_SKIP_FOREIGN_SEAL=true`,
+name is checked against the listing before anything changes.
+`OPENBAO_SNAPSHOT_SKIP_FOREIGN_SEAL=true`,
 which the refusal message suggests, takes the newest `-gcpckms` object without
 naming it.
 
