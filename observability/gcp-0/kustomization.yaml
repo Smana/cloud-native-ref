@@ -12,8 +12,7 @@ resources:
   # ./runlore, not ../base/runlore: the overlay patches the three things that
   # genuinely differ by cloud — the provider block, the network policy that
   # reaches the metadata server, and the identity. See the directory.
-  # Off; RunLore's demo sessions run on aws-0 (RK15). The pins and the identity-provider CNP stay
-  # in ./runlore, dormant, so turning it on is this one line.
+  # Removing this one line turns RunLore off; the pins and the identity-provider CNP stay in ./runlore.
   - ./runlore
 
 # ../base/loggen is deliberately NOT listed (2026-08-30). It is a synthetic

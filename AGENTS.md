@@ -21,7 +21,7 @@ changing anything there.
 
 ## The AI platform lives in Smana/ai-native-ref
 
-The LLM platform, the AI gateway and the Agent Factory — manifests, docs, runbooks, specs — live in
+The LLM platform, the AI gateway and the deployment of [Maku](https://maku.build) — manifests, docs, runbooks, specs — live in
 [`Smana/ai-native-ref`](https://github.com/Smana/ai-native-ref), documented at
 [airef.ogenki.io](https://airef.ogenki.io/) (ADR-0057). This repository is their host.
 
@@ -137,6 +137,7 @@ symlink to it, because Claude Code reads only its own path.
 | `create-pr` | Open or update a PR with a mermaid diagram and the design link |
 | `spec-research` | Forked subagent: ecosystem scan → research doc, without burning main context |
 | `verify-spec` | Post-merge: prove a design's criteria against the live cluster |
+| `cnref-docs-check` | The fast doc gates (links, backticked paths, doc claims); Maku's implementer and reviewer runs load it |
 
 Non-trivial changes go through the [Superpowers](https://github.com/obra/superpowers) plugin —
 brainstorm, then plan, then execute. Artifacts land under `docs/superpowers/`; that directory's

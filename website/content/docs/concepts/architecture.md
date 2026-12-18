@@ -33,9 +33,10 @@ tiers: GitOps and composition (Flux, Crossplane), compute and networking
 
 **Applications and data.** The workloads a developer actually ships, plus
 the PostgreSQL, Valkey and object storage (S3 or GCS) the compositions
-provision for them. The opt-in AI platform — model serving and the Agent Factory —
-sits here too, deployed from its own repository and documented on
-[airef.ogenki.io](https://airef.ogenki.io/docs/get-started/).
+provision for them. The opt-in AI platform sits here too — model serving, the
+AI gateway and [Maku](https://maku.build), the agent platform that turns
+labelled issues into reviewed pull requests — deployed from its own repository
+and documented on [airef.ogenki.io](https://airef.ogenki.io/docs/get-started/).
 
 ## Why it is shaped this way
 

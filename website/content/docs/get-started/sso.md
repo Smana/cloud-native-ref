@@ -2,7 +2,7 @@
 title: Set up single sign-on
 weight: 30
 description: The ordered commands that give a fresh cluster working Google login, on either cloud, and the one step no script can do for you.
-lastVerified: 2026-10-17
+lastVerified: 2026-12-18
 ---
 
 These are the steps that turn a running ZITADEL into a working Google login for
@@ -19,30 +19,23 @@ of it — see
 
 ## The values for your cluster
 
-Everything below is the same on both clouds except these:
+Everything below is the same on both clouds except these. `gcp-0` hosts the
+directory today (`primary_cloud = "gcp"`); the other columns are the forms for a
+rebuilt `aws-0` and for a cluster that consumes another cloud's directory.
 
-| | `aws-0` | `gcp-0` |
-|---|---|---|
-| `--cluster` | `aws-0` | `gcp-0` |
-| `--cloud` | `aws` | `gcp` |
-| account flag | `--region eu-west-3` | `--project ogenki-435905` |
-| `IDP_URL` | `https://auth.cloud.ogenki.io` | `https://auth.gcp.cloud.ogenki.io` |
-| `PRIVATE_DOMAIN` | `priv.aws.ogenki.io` | `priv.gcp.ogenki.io` |
-| step 2 | **not needed** — External Secrets uses EKS Pod Identity, granted by OpenTofu | **required** |
-| `OPENBAO` | the `--openbao-*` flags: step 1 re-points OpenBao's OIDC client too ([#2045](https://github.com/Smana/cloud-native-ref/issues/2045)) | hosting its own directory: the `--openbao-*` flags plus `--mirror-openbao`. Consuming `aws-0`'s: empty |
+| | `gcp-0` hosting (today) | `aws-0` hosting | `gcp-0` consuming `aws-0`'s |
+|---|---|---|---|
+| `--cluster` / `--cloud` | `gcp-0` / `gcp` | `aws-0` / `aws` | `gcp-0` / `gcp`, plus `--idp-cloud aws` |
+| account flag | `--project ogenki-435905` | `--region eu-west-3` | both |
+| `IDP_URL` | `https://auth.gcp.cloud.ogenki.io` | `https://auth.cloud.ogenki.io` | `https://auth.cloud.ogenki.io` |
+| `PRIVATE_DOMAIN` | `priv.gcp.ogenki.io` | `priv.aws.ogenki.io` | `priv.gcp.ogenki.io` |
+| step 2 | **required** | **not needed** — External Secrets uses EKS Pod Identity, granted by OpenTofu | **required** |
+| `OPENBAO` | the `--openbao-*` flags plus `--mirror-openbao` | the `--openbao-*` flags: step 1 re-points OpenBao's OIDC client too | empty — the hosting cluster's run rotates OpenBao OIDC, and step 3 is not run |
 
 Set them once and the rest of the page copies straight into a shell:
 
-On `aws-0`:
-
-```bash
-CL="--cluster aws-0 --cloud aws --region eu-west-3"
-OPENBAO="--openbao-url https://bao.priv.aws.ogenki.io:8200 --openbao-root-token-secret openbao/cloud-native-ref/tokens/root --openbao-ca-file opentofu/aws/openbao/management/.tls/ca.pem"
-export IDP_URL=https://auth.cloud.ogenki.io
-export PRIVATE_DOMAIN=priv.aws.ogenki.io
-```
-
-On `gcp-0`, when it hosts its own directory:
+{{< tabs >}}
+{{< tab name="gcp-0 hosting (today)" >}}
 
 ```bash
 CL="--cluster gcp-0 --cloud gcp --project ogenki-435905"
@@ -52,9 +45,18 @@ export IDP_URL=https://auth.gcp.cloud.ogenki.io
 export PRIVATE_DOMAIN=priv.gcp.ogenki.io
 ```
 
-On `gcp-0`, when it consumes `aws-0`'s directory, `aws-0`'s own run rotates
-OpenBao OIDC. Step 1 only registers `gcp-0`'s clients there, and step 3 is not
-run:
+{{< /tab >}}
+{{< tab name="aws-0 hosting" >}}
+
+```bash
+CL="--cluster aws-0 --cloud aws --region eu-west-3"
+OPENBAO="--openbao-url https://bao.priv.aws.ogenki.io:8200 --openbao-root-token-secret openbao/cloud-native-ref/tokens/root --openbao-ca-file opentofu/aws/openbao/management/.tls/ca.pem"
+export IDP_URL=https://auth.cloud.ogenki.io
+export PRIVATE_DOMAIN=priv.aws.ogenki.io
+```
+
+{{< /tab >}}
+{{< tab name="gcp-0 consuming aws-0's" >}}
 
 ```bash
 CL="--cluster gcp-0 --cloud gcp --project ogenki-435905 --idp-cloud aws --region eu-west-3"
@@ -62,6 +64,9 @@ OPENBAO=""
 export IDP_URL=https://auth.cloud.ogenki.io
 export PRIVATE_DOMAIN=priv.gcp.ogenki.io
 ```
+
+{{< /tab >}}
+{{< /tabs >}}
 
 ## The steps
 
@@ -100,6 +105,24 @@ Every step is idempotent — re-running prints `[skip …]` and changes nothing.
 #    the sync skips it.
 IDP_URL=$IDP_URL ./scripts/provision/zitadel-idp.sh sync $CL --apply
 ```
+
+### What step 1 registers
+
+`zitadel-oidc-clients.sh` keeps one table of consumers and converges ZITADEL to
+it. Each client lands in the cluster's secret store under its own key, where an
+`ExternalSecret` picks it up. The client **type** decides what ZITADEL creates:
+
+| Type | ZITADEL app | Secret | Access token | Used by |
+|---|---|---|---|---|
+| (default) | Web, client secret | yes | opaque bearer | Grafana, Headlamp, the Headlamp auth proxy, the Flux UI, Harbor, OpenBao |
+| `jwt` | Web, client secret | yes | JWT | the Maku rooms proxy, so the broker and the factory verify tokens offline |
+| `native` | Native, no auth method | none | JWT | the `maku` CLI's device flow (client `roomctl`, the CLI's former name) — no secret exists to leak |
+| `native-pkce` | Native, no auth method | none | JWT | a laptop MCP client on authorization code + PKCE, redirected to loopback `:8976` |
+
+A public client (`native`, `native-pkce`) has no secret by design; the script
+still stores its client id, because the services that verify its tokens need to
+know it. Step 1 also creates the machine users Maku's integrations authenticate
+as (client credentials, no project role, so their tokens carry no `groups`).
 
 **There is no manual step for Harbor.** Step 1 already wrote its client id and
 secret to the `harbor-oidc` store entry; an `ExternalSecret` syncs that into the
@@ -166,8 +189,7 @@ needs a token minted by hand (below).
 {{< callout type="warning" >}}
 **A restore from a seed can leave no PAT anywhere.** `FirstInstance` does not
 run on a restored database, so the chart writes no Secret, and the store has a
-token only if this directory's first bootstrap captured one. `gcp-0`'s
-2026-10-17 restore of `zitadel-20260828` had none. When every script above fails
+token only if this directory's first bootstrap captured one. When every script above fails
 with `no ZITADEL admin PAT available`, mint a PAT for the `iam-admin` machine
 user in the ZITADEL console, then:
 

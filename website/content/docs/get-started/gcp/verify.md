@@ -2,7 +2,7 @@
 title: Verify the cluster
 weight: 25
 description: Authenticate to gcp-0 and check every layer yourself, from Flux down to the browser.
-lastVerified: 2026-08-27
+lastVerified: 2026-12-18
 ---
 
 Everything below is read-only. Run it top to bottom after a deploy, or dip into
@@ -80,16 +80,16 @@ flux get helmreleases -A
 flux get sources all -A
 ```
 
-These Kustomizations report **no status at all**, and that is correct — they are
-`spec.suspend: true`:
+Only **`llm-platform`** reports no status at all, and that is correct: it is
+`spec.suspend: true` (GPU serving, opt-in). Everything else in `clusters/gcp-0/`
+is meant to be `True`, including the ones a fork might expect to be off:
 
-| Suspended | Why |
-|---|---|
-| `ai-gateway` | opt-in AI layer; the next two depend on it ([AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}})) |
-| `agent-platform` | opt-in; the Agent Factory |
-| `llm-platform` | opt-in; GPU serving |
-| `security-openbao-snapshot` | opt-in |
-| `zitadel` | only when this cluster consumes an IdP rather than hosting one ([ADR-0024]({{< relref "/docs/decisions/0024-identity-provider-per-cloud.md" >}})) |
+| Kustomization | State in Git | Why |
+|---|---|---|
+| `llm-platform` | suspended | opt-in GPU serving ([AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}})) |
+| `ai-gateway`, `agent-platform` | live | the AI gateway and [Maku](https://maku.build), from the pinned ai-native-ref artifact. They need model-provider keys; a fork without them sets `spec.suspend: true` in Git |
+| `zitadel` | live | `gcp-0` hosts the identity provider while GCP is the primary cloud ([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})). It is suspended only on a cluster that consumes another cloud's directory |
+| `security-openbao-snapshot` | live | the scheduled OpenBao snapshot to the lineage bucket |
 
 Anything else not `True` is a real failure. Start with the message:
 

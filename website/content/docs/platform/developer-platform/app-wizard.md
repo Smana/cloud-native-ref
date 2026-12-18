@@ -2,7 +2,7 @@
 title: App Wizard
 weight: 30
 description: A guided form that opens the same PR a hand-written App claim would, with live validation, a render preview, and an AI-assisted describe mode.
-lastVerified: 2026-08-27
+lastVerified: 2026-12-18
 ---
 
 There are **two ways** to declare an application on this platform. Both end
@@ -164,6 +164,14 @@ name or a `secretKeyRef`** — the composition owns every naming/IAM detail,
 so you name the app plainly. See
 [Data services]({{< relref "/docs/platform/developer-platform/data-services.md" >}})
 for what each backend renders.
+
+{{< callout type="info" >}}
+**The example uses `aws-0`'s names**: AWS Secrets Manager, `priv.aws.ogenki.io`,
+and ZITADEL at `auth.cloud.ogenki.io`. On `gcp-0`, the live cluster, substitute
+that cluster's own: GCP Secret Manager or OpenBao's `apps/` mount (see
+[Secrets]({{< relref "/docs/platform/security/secrets.md" >}})),
+`priv.gcp.ogenki.io`, and ZITADEL at `auth.gcp.cloud.ogenki.io`.
+{{< /callout >}}
 
 ### One-time prerequisites (operator)
 

@@ -1,62 +1,151 @@
 ---
 title: CI Workflows
 weight: 40
-description: Every GitHub Actions job, what it runs, and which six of them can actually block a merge — verified against .github/workflows and the branch protection API.
-lastVerified: 2026-09-12
+description: Every GitHub Actions job, what it runs, which eight checks block a merge, and the rulesets that keep agents off main — verified against .github/ and the GitHub API.
+lastVerified: 2026-12-18
 ---
 
 CI never applies changes to a cluster. It validates, scans and publishes;
 [Flux]({{< relref "/docs/platform/gitops/_index.md" >}}) owns delivery from
-`main`. Seven workflow files live in `.github/workflows/`, and exactly six jobs
-— all of them in `ci.yaml` — can block a merge.
+`main`. Nine workflow files live in `.github/workflows/`, and **eight checks can
+block a merge**: the six jobs of `ci.yaml` plus the two variants of the Vector
+log-parsing validation.
 
-![The CI pipeline: a pull request fans into ci.yaml's six jobs and, when their paths change, three path-filtered workflows that are not required checks; the six required checks gate the merge under enforce_admins; after the merge three independent consumers read main — Flux reconciles the cluster, docs.yml publishes the site, and build-container-images pushes to ghcr.io](/images/diagrams/ci-pipeline.svg)
+![The CI pipeline: a pull request fans into ci.yaml's jobs and, when their paths change, the path-filtered workflows that are not required checks; the required checks gate the merge under enforce_admins; after the merge three independent consumers read main — Flux reconciles the cluster, docs.yml publishes the site, and build-container-images pushes to ghcr.io](/images/diagrams/ci-pipeline.svg)
 
 ## What blocks a merge
 
-Branch protection on `main` requires these six contexts, and nothing else:
+Branch protection on `main` requires these eight contexts, and nothing else:
 
-| Job (`ci.yaml`) | What it runs | Blocks the merge |
+| Check | Workflow | What it runs |
 |---|---|---|
-| **Pre-commit checks** 🛃 | Terraform hooks across every OpenTofu stack | ✅ |
-| **Security scanning** 🔒 | Trivy, Checkov, TruffleHog → SARIF | ✅ |
-| **Kubernetes validation** ☸ | every test suite (`task ci:test`), then `./scripts/ci/validate-manifests.sh` (`task ci:validate`) | ✅ |
-| **Rendered manifest diff** 📝 | renders head vs merge-base, posts a PR comment | ✅ the *job* must succeed; the diff's **content** never fails it |
-| **Check the shell scripts** 💻 | `shellcheck -x -S warning` over `scripts/**/*.sh` | ✅ |
-| **Check the documentation links** 🔗 | `./scripts/ci/validate-links.sh`, then `./scripts/ci/validate-doc-claims.sh` | ✅ |
+| **Pre-commit checks** 🛃 | `ci.yaml` | every pre-commit hook over the whole tree, then the OpenBao module and AWS↔GCP federation stack tests |
+| **Security scanning** 🔒 | `ci.yaml` | Trivy, Checkov, TruffleHog → SARIF |
+| **Kubernetes validation** ☸ | `ci.yaml` | every test suite (`task ci:test`), the merge-gate invariants, then `./scripts/ci/validate-manifests.sh` (`task ci:validate`) |
+| **Rendered manifest diff** 📝 | `ci.yaml` | renders head vs merge-base, posts a PR comment — the *job* must succeed, the diff's **content** never fails it |
+| **Check the shell scripts** 💻 | `ci.yaml` | `shellcheck -x -S warning` over `scripts/**/*.sh` |
+| **Check the documentation links** 🔗 | `ci.yaml` | links, doc claims, identity-provider topology, OpenBao policy parity |
+| **Validate Vector Log Parsing Configuration (vlsingle)** | `vector-config-validation.yml` | the Vector VRL rules, composed for the single-node VictoriaLogs |
+| **Validate Vector Log Parsing Configuration (vlcluster)** | `vector-config-validation.yml` | the same rules, composed for the VictoriaLogs cluster |
 
-Two protection settings matter as much as the list:
+Four protection settings matter as much as the list:
 
-- **`strict: false`** — since 2026-08-29 a conflict-free branch merges on
-  green **without** being up to date with `main`. It was `true` until then, and
-  every merge cost a rebase-and-rerun cycle with no conflict in sight. What that
-  gives up is the *semantic* conflict, where two PRs each pass alone and break
-  combined; these six jobs render and validate the whole tree, so the next PR
-  surfaces it within minutes.
-- **`enforce_admins: true`** — there is no `gh pr merge --admin` escape
-  hatch, for anybody. A stuck check gets re-run, not bypassed.
+| Setting | Value | Consequence |
+|---|---|---|
+| `strict` | `false` | A conflict-free branch merges on green **without** being up to date with `main`. A *semantic* conflict (two PRs that each pass alone and break combined) is caught by the next PR within minutes, because the required jobs render and validate the whole tree |
+| `enforce_admins` | `true` | No `gh pr merge --admin` escape hatch, for anybody. A stuck check gets re-run, not bypassed |
+| Required approving reviews | `0` | The gates are mechanical, not social — which is why they have to be trustworthy |
+| Conversation resolution | required | An open review thread blocks the merge, automatic merges included |
 
-Required approving reviews are set to **0**: the gates are mechanical, not
-social, which is the whole reason they have to be trustworthy.
+None of these lives in a file, so nothing in CI can catch them drifting —
+`.doc-claims.yaml` reads repository config, not the GitHub API. Re-read them
+rather than trusting the prose:
 
-Neither setting lives in a file, so nothing in CI can catch them drifting —
-`.doc-claims.yaml` reads repo config, not the GitHub API. The `strict` value
-above was wrong on this page for two weeks after the flip for exactly that
-reason. Re-read it with
-`gh api repos/Smana/cloud-native-ref/branches/main/protection` rather than
-trusting the prose.
+```bash
+gh api repos/Smana/cloud-native-ref/branches/main/protection \
+  --jq '{checks: .required_status_checks.contexts, strict: .required_status_checks.strict, admins: .enforce_admins.enabled}'
+```
+
+### Why the Vector check has no path filter
+
+A required check must report on **every** pull request. A path-filtered workflow
+simply does not run on a PR that misses the filter, and GitHub never reads "did
+not run" as "passed": the check waits at *Expected* forever and the PR is
+blocked. So `vector-config-validation.yml` runs on every pull request — yq and
+two `docker run`s, well under a minute, in parallel with a pipeline that takes
+two to three. Only its `push` trigger keeps a path filter, because there it is a
+notification and nothing waits on it.
+
+## Rulesets: what agents may touch
+
+Alongside the classic protection, three repository rulesets keep the
+[Maku](https://maku.build) agents that work on this repository off `main`. The
+table is the live state, as `gh api repos/Smana/cloud-native-ref/rulesets`
+reports it:
+
+| Ruleset | Covers | Restricts | Bypassed by |
+|---|---|---|---|
+| `agent-branches` | every branch **except** `agent/**`, `main` and `revert-*` | creation, update, deletion | the human repository roles (admin, maintain, write) and Renovate |
+| `agent-merge` | `main` and `revert-*` | creation, update, deletion, and requires the **`maku/merge-gate`** status from the merger App | the human roles, Renovate and the merger App |
+| `agent-tags` | every tag | creation, update, deletion | the human roles and Renovate |
+
+Their JSON lives in `.github/rulesets/`, and the scripts in
+`scripts/ops/github/` apply it idempotently, adding the bypass list (App ids
+exist only per installation). The JSON is not a byte-for-byte copy of the live
+state:
+
+- `agent-merge.json` and `agent-branches.json` also move the merger App's
+  `maku/codify-*` and `factory/promote-*` branches from the first ruleset to the
+  second; the next run of the scripts applies that.
+- The `maku/merge-gate` required-status rule is not in `agent-merge.json` and
+  the script does not add it: it is set on the live ruleset alongside Maku's
+  installation. Re-running the script replaces the ruleset with the JSON, so
+  check the rule is still there afterwards.
+- `agent-merge-gate.json` still names the earlier `policy-bot: main` check and
+  is not a live ruleset.
+
+```mermaid
+flowchart LR
+  agent["Agent run<br/>(agents App)"] -->|"push agent/**"| pr["Pull request"]
+  pr --> classic["8 required checks<br/>(branch protection)"]
+  pr --> gate["maku/merge-gate<br/>(merger App's status)"]
+  classic --> merger["Merger App merges"]
+  gate --> merger
+  merger --> main[("main")]
+  human["Human PR"] --> classic
+  classic -->|"human roles bypass<br/>the ruleset"| main
+```
+
+The effect, branch by branch:
+
+- **An agent can only push its own branches.** The agents' App is on no bypass
+  list, so `agent/**` is the one namespace it can create or update. It cannot
+  update `main`, so it cannot merge.
+- **Only the merger App merges agent work**, and only once Maku's merge gate
+  reports `maku/merge-gate` on the PR. Which kinds of change the gate may merge
+  on its own is declared in `.github/agent-factory.yaml` (`mergePolicies`), read
+  from the default branch.
+- **Human PRs never wait for the merge gate.** The human roles bypass
+  `agent-merge`, so a human PR merges on the eight classic checks alone.
+
+Applying or changing one:
+
+```bash
+MERGER_APP_ID=<id> ./scripts/ops/github/agent-merge-ruleset.sh Smana/cloud-native-ref   # first: main is never uncovered
+./scripts/ops/github/agent-branch-ruleset.sh Smana/cloud-native-ref                     # agent-branches and agent-tags
+```
+
+`scripts/ci/tests/test-agent-{branch,merge}-ruleset.sh` pin the JSON and the
+scripts against a stubbed `gh`; no test contacts GitHub. Read the live state
+back after any change:
+
+```bash
+gh api repos/Smana/cloud-native-ref/rulesets --jq '.[].name'
+gh api repos/Smana/cloud-native-ref/rulesets/<id> --jq '.rules'
+```
+
+### Before an agent pushes
+
+`.github/agent-checks.yaml` is the fast subset of CI an agent runs in its
+sandbox before it pushes, each step mapped to the required check it stands in
+for. Its pre-commit step, `scripts/ci/agent-pre-commit.sh`, scans only the files
+changed against the base branch (CI still runs `--all-files`), skips the
+Terraform hooks that need provider downloads, and copes with a sandbox's
+non-executable home and sparse checkout. What a sandbox cannot run — the
+Terraform hooks, the full render, the Docker suites, the Hugo build — is listed
+under `ciOnly`, with the reason.
 
 ### Renovate merges itself
 
 Patch and minor dependency updates carry `automerge: true` in
-`.github/renovate.json`, so GitHub squash-merges them the moment the sixth
+`.github/renovate.json`, so GitHub squash-merges them the moment the last
 required check reports success. No human step. **Majors never automerge** and
 still wait for someone.
 
 Three properties above are what make that safe rather than reckless, and all
 three have to hold:
 
-1. The six checks are the *only* gate, and they render and validate the entire
+1. The required checks are the *only* gate, and they render and validate the entire
    repository — not a diff.
 2. `strict: false` means a queue of Renovate PRs does not serialize behind a
    rebase-and-rerun each.
@@ -81,13 +170,12 @@ The **Grafana plugin pins** in
 never automerge, at any update type. They are *tracked* from GitHub releases and
 *installed* from the Grafana.com catalog, and those publish independently — a tag
 can exist on GitHub days before, or without ever, reaching the catalog. Renovate
-has no catalog datasource, so it cannot see the gap: the bump is green on all six
-checks and `CrashLoopBackOff` on the cluster, because the plugin installer is a
+has no catalog datasource, so it cannot see the gap: the bump is green on every
+required check and `CrashLoopBackOff` on the cluster, because the plugin installer is a
 startup module and Grafana refuses to start rather than start without the plugin.
 That takes observability → tooling → apps down with it.
 
-It has happened twice — #1959 reverted by #1980, #1981 reverted by #1982 — which
-is why the ConfigMap carries the check to run at the point someone is next asked
+It has happened twice, each time reverted, which is why the ConfigMap carries the check to run at the point someone is next asked
 to accept a bump:
 
 ```bash
@@ -101,14 +189,16 @@ This is the shape to watch for when adding a dependency: not "is this package
 risky", but **does CI observe the same source the cluster installs from?** Where
 it does not, green means nothing, and the package belongs in the carve-out.
 
-## `ci.yaml` — the six jobs
+## `ci.yaml` — the six required jobs
 
 Runs on every pull request targeting `main`, with no path filter.
 
 ### `pre-commit` 🛃
 
-Runs the Terraform pre-commit hooks — `terraform_fmt`, `terraform_validate`,
-`terraform_tflint` — across every OpenTofu stack. `jdx/mise-action` installs
+Runs every pre-commit hook over the whole tree — the general hygiene hooks,
+`detect-secrets`, and `terraform_fmt`, `terraform_validate`,
+`terraform_tflint` across every OpenTofu stack — then `tofu test` for the
+OpenBao store-of-record module and the AWS↔GCP federation stack. `jdx/mise-action` installs
 tool versions from `mise.toml`, then the job calls `pre-commit` directly —
 the same command a contributor runs locally, so there is no separate
 container pipeline to keep in sync.
@@ -182,10 +272,14 @@ to the file holding it. `.linkcheck-allow` exists for known pre-existing
 breaks and is **currently empty** — the goal state. Never add an entry to
 route around a break your own change introduced.
 
-The same job then runs `./scripts/ci/validate-doc-claims.sh`, which checks the
-specific claims pinned in `.doc-claims.yaml` against the configuration they
-describe — it lives in this job rather than its own so the required-check
-list on `main` does not have to change.
+The same job then runs three more gates. They live in this job rather than
+their own so the required-check list on `main` does not have to change:
+
+| Gate | Fails when |
+|---|---|
+| `./scripts/ci/validate-doc-claims.sh` | a claim pinned in `.doc-claims.yaml` (a version, a topology fact) no longer matches the configuration it describes |
+| `./scripts/ci/validate-idp-topology.sh` | anything other than exactly one cloud hosts ZITADEL ([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})) |
+| `./scripts/ci/validate-openbao-policies.sh` | a cluster's OpenBao JWT role names a policy its cloud's management stack never defines (OpenBao accepts the login and grants nothing) |
 
 ### Token scopes
 
@@ -200,15 +294,17 @@ is a required check.
 | `render-diff-comment` | `pull-requests` (same-repo PRs) | `render-diff`'s comment body |
 | `notify-main-broken` | `issues` | nothing; runs on pushes to `main` only |
 
-## Path-filtered workflows
+## The other workflows
 
-None of these is a required check. They run only when their paths change.
+None of these is a required check.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `docs-check.yml` | PR touching `website/**`, `docs/architecture/**`, `mise.toml`, `scripts/ci/verify-doc-paths.sh`, or itself | `hugo --minify --gc`, then `./scripts/ci/verify-doc-paths.sh` |
-| `docs.yml` | push to `main` touching `website/**`, `docs/architecture/**`, `mise.toml` (a narrower set than `docs-check.yml` — no `scripts/ci/verify-doc-paths.sh`), or manual dispatch | same build, then publishes to GitHub Pages at `cnref.ogenki.io` |
-| `vector-config-validation.yml` | PR or push touching `observability/base/victoria-logs/helmrelease-*.yaml` | validates the Vector VRL log-parsing rules |
+| `docs-check.yml` | PR touching `website/**`, `docs/architecture/**`, `mise.toml`, the ai-native-ref pin, `scripts/ci/ai-overlay.sh`, `scripts/ci/verify-doc-paths.sh`, or itself | `hugo --minify --gc --panicOnWarning`, then overlays the AI artifact and runs `./scripts/ci/verify-doc-paths.sh` (check name: *Build the documentation site* 📚) |
+| `docs.yml` | push to `main` touching `website/**`, `docs/architecture/**`, `mise.toml` or itself, or manual dispatch | same build, then publishes to GitHub Pages at `cnref.ogenki.io` |
+| `dead-links.yaml` | nightly, manual dispatch, and PRs touching Markdown | nightly: lychee over every external link in the Markdown docs, findings uploaded for Maku's dead-links probe. On a PR: every external target it adds or changes must answer 2xx (*External links* 🔗) |
+| `test-contract.yaml` | PRs opened by the agents' App only | the test contract: every test an agent adds or changes fails on the base and passes at the head (*Test contract* 🧪) |
+| `openbao-restore-drill.yml` | Mondays 06:00 UTC, or manual dispatch | restores the newest OpenBao snapshot on a throwaway node and checks the GCS mirror holds the same object; separately proves the `awskms` seal works from web identity alone ([OpenBao failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md" >}})) |
 | `check-container-images.yml` | PR touching `container-images/**` or itself | builds a dynamic matrix over changed image directories with a read-only token — no registry login, no push |
 | `build-container-images.yml` | push to `main` touching `container-images/**` or itself, or manual dispatch | builds the same matrix, logs in to GHCR, pushes, Trivy → SARIF |
 

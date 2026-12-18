@@ -2,17 +2,21 @@
 title: Restore a database from object storage
 weight: 40
 description: How a CloudNativePG cluster bootstraps from a frozen backup, the check that will refuse it, and how to verify the restore actually worked.
-lastVerified: 2026-11-25
+lastVerified: 2026-12-18
 ---
 
 A `SQLInstance` claim can bootstrap a brand-new database from a backup in object
-storage instead of starting empty. `security/gcp-0/zitadel` does exactly that, and
-this page is how it was proven to work.
+storage instead of starting empty. `security/gcp-0/zitadel` does exactly that on
+every rebuild of `gcp-0`, today from the `zitadel-20261127-609288c0` seed. This
+page is the procedure, the check that refuses a bad restore, and how to verify a
+good one.
 
-{{< callout type="info" >}}
-Performed end to end on `gcp-0` on 2026-08-29 — the first restore ever run in this
-repository, on either cloud. It works, and it needs one step that is not obvious.
-{{< /callout >}}
+```mermaid
+flowchart LR
+  live[("Live cluster<br/>xplane-NAME-cnpg-cluster-UID/")] -->|"1 · cnpg-promote-seed.sh<br/>backup, WAL switch, copy, verify"| seed["Frozen seed<br/>NAME-DATE-UID/"]
+  seed -->|"objectStoreRecovery.path<br/>in the claim"| next[("Next generation<br/>new UID, empty archive")]
+  next -->|"4 · verify"| ok["Data and logins back"]
+```
 
 ## Why bother
 
@@ -42,9 +46,9 @@ state you can return to.
 
 It discovers the live prefix from the cluster's own `serverName` rather than
 guessing it from the claim name, takes a one-shot Backup, forces the final WAL
-segment out before copying — the step that made `zitadel-20260829-2`
-unrestorable when it was done by hand — and verifies the result actually holds
-a restorable base backup rather than counting objects.
+segment out before copying — the step that, skipped in a hand copy, leaves a
+seed that cannot be restored — and verifies the result actually holds a
+restorable base backup rather than counting objects.
 
 On AWS the same command takes `--cloud aws --bucket <region>-ogenki-cnpg-backups`.
 
@@ -52,8 +56,8 @@ On AWS the same command takes `--cloud aws --bucket <region>-ogenki-cnpg-backups
 **A ZITADEL seed restores only under the masterkey that wrote it.** The key is
 `ZITADEL_MASTERKEY` in OpenBao `platform/zitadel/envvars`, outside the backup.
 Confirm the writing directory's key is in that lineage before you rely on a
-seed: the 2026-09-30 `gcp-0` directory's masterkey existed only in the cluster,
-so its archive cannot be restored.
+seed: a directory whose masterkey existed only in the cluster left an archive
+nothing can restore.
 {{< /callout >}}
 
 Then point the claim at it — `security/gcp-0/zitadel/kustomization.yaml`:
@@ -61,7 +65,7 @@ Then point the claim at it — `security/gcp-0/zitadel/kustomization.yaml`:
 ```yaml
 - op: replace
   path: /spec/objectStoreRecovery/path
-  value: zitadel-20261114-b7ee8335
+  value: zitadel-20261127-609288c0
 ```
 
 ### On a rebuild, restore the newest generation
@@ -69,8 +73,7 @@ Then point the claim at it — `security/gcp-0/zitadel/kustomization.yaml`:
 **Restore the directory's newest generation, never an older seed.** The admin PAT and the
 OIDC client ids in the secret stores were written by the newest directory. An older seed
 predates them, and every IdP and OIDC step of `gke/init` then fails with HTTP `401` and
-`App.NotFound`. That is what the 2026-11-25 `gcp-0` rebuild hit with `zitadel-20260828`:
-the stored PAT dated from 2026-11-11.
+`App.NotFound`: the stored PAT is newer than the directory it is presented to.
 
 The cluster that wrote the newest generation is usually gone, so `cnpg-promote-seed.sh`
 cannot freeze it. Find the newest generation by its last WAL, copy it server-side to a
@@ -103,7 +106,7 @@ flux resume kustomization zitadel -n flux-system
 ```
 
 When ZITADEL is `Ready`, re-run `TM_CLOUD=gcp terramate -C opentofu/gcp/gke/init script run deploy`
-so the IdP and OIDC steps converge (#2905).
+so the IdP and OIDC steps converge.
 {{< /callout >}}
 
 ## 2. Why the destination is always empty
@@ -117,9 +120,9 @@ barman-cloud-check-wal-archive: WAL archive check failed for server
 xplane-zitadel-cnpg-cluster: Expected empty archive
 ```
 
-Since [#1963](https://github.com/Smana/cloud-native-ref/issues/1963) this can no
-longer happen: each cluster generation writes to its own prefix, keyed by the
-XR uid, rather than reusing the bare `xplane-<name>-cnpg-cluster/` name:
+This cannot happen on a normal rebuild: each cluster generation writes to its own
+prefix, keyed by the XR uid, rather than reusing the bare
+`xplane-<name>-cnpg-cluster/` name:
 
 ```
 s3://<bucket>/
@@ -136,7 +139,8 @@ bootstraps empty. Recovery is unaffected by any of this: it reads
 {{< callout type="info" >}}
 `scripts/ops/k8s/cnpg-prepare-restore.sh` still exists as an escape hatch for the cases
 that still collide: a cluster pinned to an explicit `serverName`, an archive
-left behind by a pre-#1963 generation, or a deliberate reuse of a prefix. It
+left behind by a generation from before the per-uid prefixes, or a deliberate
+reuse of a prefix. It
 refuses to clear a live archive unless the named seed actually holds a base
 backup — read the script's header for the guard and the two failure modes
 ("could not check" vs "empty") it distinguishes.
@@ -161,7 +165,7 @@ Crossplane then recreates the cluster, and this is what proves the wiring:
 ```bash
 kubectl get cluster.postgresql.cnpg.io -n security \
   xplane-zitadel-cnpg-cluster -o jsonpath='{.spec.bootstrap}'
-# {"recovery":{"database":"app","owner":"app","source":"zitadel-20260828"}}
+# {"recovery":{"database":"app","owner":"app","source":"zitadel-20261127-609288c0"}}
 ```
 
 The restored directory's client secrets match the stores' copies only if both come
@@ -180,8 +184,8 @@ application's own state **before** deleting anything, and compare after:
 ./scripts/provision/zitadel-oidc-clients.sh ...   # or the ZITADEL API directly
 ```
 
-The `gcp-0` run compared users, OIDC apps, project roles, user grants and
-identity providers. All five matched exactly:
+Compare users, OIDC apps, project roles, user grants and identity providers. A
+good restore matches on all five — for example:
 
 | | before | after |
 |---|---|---|

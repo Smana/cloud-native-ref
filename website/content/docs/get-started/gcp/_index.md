@@ -2,12 +2,17 @@
 title: GCP
 weight: 30
 description: Deploy the platform on GKE — five prerequisites, three stages, two commands.
-lastVerified: 2026-11-25
+lastVerified: 2026-12-18
 ---
 
 The GCP lane builds the same three-stage model as
 [AWS]({{< relref "/docs/get-started/aws/_index.md" >}}) — network, then secrets
 and PKI, then Kubernetes — on GKE Standard with self-managed Cilium.
+
+**`gcp-0` is the live reference cluster.** GCP is the primary cloud
+(`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`), so `gcp-0` hosts ZITADEL,
+runs the AI platform and is the cluster [Maku](https://maku.build)'s factory
+works from (`factory: gcp-0` in `.github/agent-factory.yaml`).
 
 {{< callout type="info" >}}
 **One knob picks the cloud: `TM_CLOUD`.** It defaults to `aws`, so
@@ -134,7 +139,7 @@ re-apply it after any such change.
 ### 5 · Regional `E2_CPUS` quota
 
 Every node the platform builds is E2: the static `e2-standard-4` pool, the
-`e2-standard-8` gVisor pool the Agent Factory scales from zero, and the
+`e2-standard-8` gVisor pool Maku's agent runs scale from zero, and the
 Tailscale and OpenBao VMs. The regional `E2_CPUS` quota, not the generic `CPUS` one, binds:
 when it runs out, a scale-up fails while the cluster autoscaler's own ceiling
 (`autoscaling_max_cpu_cores`) still has room. Check it before the first deploy:
@@ -168,8 +173,13 @@ You are editing a working configuration, not writing one:
    read the Tailscale API key from the environment:
    `export TF_VAR_tailscale_api_key=<YOUR_TAILSCALE_API_KEY>`.
 4. Decide on the AI layer. **gcp-0 ships with `ai-gateway` and
-   `agent-platform` unsuspended** (fenced out while `aws-0` runs the factory), and both read
-   model-provider keys a fork does not have. Nothing fails at deploy time; the
+   `agent-platform` unsuspended**, and both read model-provider keys a fork does
+   not have. Gemini on Vertex AI needs no key: `gke/init` creates the
+   prediction-only custom role `xplane_vertex_predict` (one permission,
+   `aiplatform.endpoints.predict`), which a `GCPWorkloadIdentity` claim may
+   grant the model gateway. GCP reserves a deleted custom role's id for 37 days,
+   so a teardown drops the role from state instead of deleting it, and the next
+   deploy adopts it (`task ops:gcp:adopt-custom-roles`). Nothing fails at deploy time; the
    gateway serves errors and agent runs fail later. Either seed the keys
    ([gateways](https://airef.ogenki.io/docs/how-it-works/gateways/)) or
    set `spec.suspend: true` in `clusters/gcp-0/ai-gateway.yaml` and
@@ -285,8 +295,8 @@ When `gcp-0` takes over from a torn-down `aws-0`, make three choices before the 
 | OpenBao snapshot | The newest `-gcpckms.snap`: deploy with `OPENBAO_SNAPSHOT_SKIP_FOREIGN_SEAL=true` | The secrets written on `aws-0` after that snapshot. Newer `-awskms.snap` objects cannot be unwrapped here, so write those secrets again |
 | The flip | `git revert` of the previous primary-cloud flip, plus the fences in ai-native-ref, runlore and runlore-kb | Repositories that require `maku/merge-gate` cannot merge their fence while no factory is live: an admin merge is needed |
 
-On 2026-11-25 the snapshot restored was from 2026-11-14, so the secrets `aws-0` wrote
-between then and its teardown were lost. The full rehydrate rules are in
+Whatever `aws-0` wrote after the newest `-gcpckms.snap` is lost, so write those
+secrets again after the deploy. The full rehydrate rules are in
 [OpenBao cross-cloud failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md" >}}).
 The gates the flip changes are listed in
 [Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
@@ -314,14 +324,21 @@ permanently if any are missing.
 
 ## What Flux reconciles here
 
-Slightly less than on AWS. `gcp-0` brings up namespaces, CRDs, Flux,
-Crossplane with `provider-gcp`, the security layer (cert-manager, External
-Secrets, Kyverno, Tailscale), the infrastructure layer (Cilium policies,
-Gateway API, both external-dns instances, ComputeClasses), the observability
-stack, tooling (Harbor) and the applications.
+Nearly everything `aws-0` runs:
 
-What it does **not** run: `flux-previews` (excluded by design — previews belong
-to one cluster). The full comparison,
+| Layer | On `gcp-0` |
+|---|---|
+| Foundations | namespaces, CRDs, Flux, Crossplane with `provider-gcp` |
+| Security | cert-manager, External Secrets, Kyverno, Tailscale operator, ZITADEL (primary cloud) |
+| Infrastructure | Cilium policies and Hubble UI route, Gateway API, both external-dns instances, ComputeClasses, CloudNativePG with the Barman Cloud plugin, KEDA, Atlas Operator |
+| Observability | VictoriaMetrics, VictoriaLogs, VictoriaTraces, Grafana, the Kubernetes event exporter, RunLore |
+| Tooling | Headlamp (behind its auth proxy), Harbor, Homepage, PEV2 |
+| AI platform | `ai-gateway` and `agent-platform` from ai-native-ref; `llm-platform` suspended |
+| Applications | the `platform` and `demo` stacks |
+
+What it does **not** run: `flux-previews` (previews belong to one cluster), the
+`loggen` log generator (a demo for `aws-0`), and its own `metrics-server` (GKE
+ships one as a managed addon). The full comparison,
 including what each gap needs, is on
 [Cloud support]({{< relref "/docs/platform/foundations/cloud-support.md" >}}).
 

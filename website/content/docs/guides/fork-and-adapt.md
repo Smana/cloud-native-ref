@@ -2,7 +2,7 @@
 title: Fork and adapt
 weight: 10
 description: Every environment-specific value you must change, what you can remove, and the shape of the running cost.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 This repository is a working platform for one AWS account, one GCP project,
@@ -10,6 +10,13 @@ one domain and one tailnet. Reusing it means replacing those, and the values are
 OpenTofu variables, Terramate globals, and a handful of manifests.
 
 This page enumerates them so you do not have to find them by failing.
+
+**Decide the primary cloud first.** `primary_cloud` in `opentofu/config.tm.hcl`
+(today `"gcp"`) picks the one cloud that hosts the identity provider; a cluster
+on the other cloud consumes it or is not built at all
+([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})).
+Running one cloud only is the cheapest fork: pick that cloud as primary and edit
+only its table below, plus the shared rows.
 
 ## What you must change
 
@@ -19,7 +26,7 @@ This page enumerates them so you do not have to find them by failing.
 | Cluster name | `aws-0` | `opentofu/config.tm.hcl` (`eks_cluster_name`), `opentofu/aws/eks/init/variables.tfvars` (`name`) | Cluster, IAM, and the `clusters/<name>/` directory Flux syncs |
 | Private domain | `priv.aws.ogenki.io` | `opentofu/aws/network/variables.tfvars` | Route 53 private zone, every internal hostname, the PKI |
 | Public domain | `cloud.ogenki.io` | `opentofu/aws/eks/configure/variables.tfvars` (`public_domain_name`), propagated via the flux-system vars ConfigMap | Public certificates and DNS |
-| Git repository URL | `github.com/Smana/cloud-native-ref` | `opentofu/config.tm.hcl` (`flux_sync_repository_url`) | What Flux reconciles — **change this first**, or your cluster syncs someone else's repo |
+| Git repository URL | `github.com/Smana/cloud-native-ref` | `opentofu/config.tm.hcl` (`flux_sync_repository_url`) and `flux_sync_url` in each cloud's `configure/variables.tfvars` | What Flux reconciles — **change this first**, or your cluster syncs someone else's repo |
 | Tailscale tailnet | `smainklh@gmail.com` | `opentofu/shared/tailscale/variables.tfvars` (owns the tailnet and its ACL), repeated in each cloud's network stack tfvars | VPN, private gateways, ACL tags |
 | Subnet router name | `ogenki` | `opentofu/aws/network/variables.tfvars` | Tailscale device naming |
 | OpenBao URL | `bao.priv.aws.ogenki.io` | `opentofu/config.tm.hcl` | PKI and secrets endpoints |
@@ -37,6 +44,14 @@ Running the GCP side (`gcp-0`) adds its own set, same shape:
 | Domains | `priv.gcp.ogenki.io`, `gcp.cloud.ogenki.io` | `opentofu/gcp/network/variables.tfvars`, `opentofu/gcp/gke/configure/variables.tfvars` | Cloud DNS private zone, public certificates |
 | Route 53 federation | `route53_public_zone_id`, `route53_role_arn` | `opentofu/gcp/gke/configure/variables.tfvars` — outputs of `opentofu/shared/aws-gcp-federation`, pinned literally | `gcp-0`'s public DNS and certificates (ADR-0019) |
 | Flux Git credentials | `flux-github-app` | `opentofu/gcp/gke/configure/variables.tfvars` (`flux_github_app_secret_name`); the secret itself lives in GCP Secret Manager | What Flux on `gcp-0` reconciles |
+
+Three values cross clouds, or reach beyond the platform:
+
+| Value | Currently | Where it lives | Affects |
+|---|---|---|---|
+| Primary cloud | `gcp` | `opentofu/config.tm.hcl` (`primary_cloud`) and the two `clusters/<cluster>/security/zitadel.yaml` suspends; `./scripts/ci/validate-idp-topology.sh` fails if they disagree | Which cluster hosts ZITADEL ([Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}})) |
+| Vertex AI federation | `vertex_federation_enabled = true` | `opentofu/shared/aws-gcp-federation/variables.tfvars`, plus `gcp_project_id` and `gcp_vertex_wif_audience` in `opentofu/aws/eks/configure/variables.tfvars` | Gemini for `aws-0`'s model gateway. **Turn it off on an AWS-only fork**: on, every deploy needs Google credentials ([ADR-0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}})) |
+| Agent factory fence | `factory: gcp-0` | `.github/agent-factory.yaml` | Which cluster's [Maku](https://maku.build) factory may act on the repository. Delete the file if you run no factory |
 
 One value is not in Git at all and must exist before Stage 2 of the cluster
 deploy: the **GitHub App secret** in AWS Secrets Manager (`github/flux-app` by
@@ -57,7 +72,7 @@ None of these are required for a working platform:
 
 | Component | Where | Note |
 |---|---|---|
-| AI platform (serving, AI gateway, Agent Factory) | `clusters/<cluster>/{ai-gateway,agent-platform,llm-platform}.yaml`, `opentofu/aws/llm-platform/` | Its manifests come from [ai-native-ref](https://airef.ogenki.io/docs/get-started/), not this repository. `ai-gateway` and `agent-platform` are unsuspended on both clusters (the factory runs on aws-0; gcp-0 is torn down) and need their provider keys ([gateways](https://airef.ogenki.io/docs/how-it-works/gateways/)); set `spec.suspend: true` on them to turn the layer off. GPU serving is already off behind its own gates. See [AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}}) |
+| AI platform (serving, AI gateway, [Maku](https://maku.build)) | `clusters/<cluster>/{ai-gateway,agent-platform,llm-platform}.yaml`, `opentofu/aws/llm-platform/` | Its manifests come from [ai-native-ref](https://airef.ogenki.io/docs/get-started/), not this repository. `ai-gateway` and `agent-platform` are unsuspended on both clusters (Maku's factory runs on `gcp-0`) and need their provider keys ([gateways](https://airef.ogenki.io/docs/how-it-works/gateways/)); set `spec.suspend: true` on them to turn the layer off. GPU serving is already off behind its own gates. See [AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}}) |
 | App Wizard | `apps/platform/app-wizard/` | Self-service UI; the `App` claim works without it |
 | RunLore | `observability/base/runlore/`, `observability/gcp-0/runlore/` (wired via `observability/gcp-0/kustomization.yaml`), `security/base/epis/runlore.yaml`, `observability/base/grafana-operator/{dashboards,folders}/runlore.yaml`, `observability/base/victoria-metrics-k8s-stack/vmrules/runlore.yaml` | SRE agent; needs its own credentials |
 | Demo applications | `apps/demo/` | Reference claims |
@@ -83,8 +98,9 @@ Deployments by hand, which removes most of the reason to use this repository.
 
 ## What it costs to run
 
-No figures here — they would be wrong by the time you read them, and they
-vary by region and usage. The drivers, roughly in order:
+Measured figures for the committed configuration, and which lines are worth
+attacking, are in [What it costs]({{< relref "/docs/get-started/costs.md" >}}).
+They vary by region and usage; the drivers, roughly in order:
 
 - **EKS / GKE control plane** — flat hourly charge per cluster, one each if
   you run both clouds

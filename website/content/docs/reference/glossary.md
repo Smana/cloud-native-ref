@@ -2,7 +2,7 @@
 title: Glossary
 weight: 50
 description: Terms used across the site — Crossplane, GitOps, and platform-specific vocabulary in one place.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 **Claim** — the Kubernetes object a tenant creates to request infrastructure
@@ -23,6 +23,13 @@ resources.
 **XRD (Composite Resource Definition)** — the schema that defines a claim's
 API: its fields, validation, and the composition that handles it.
 
+**GCPWorkloadIdentity** — `EPI`'s GCP sibling: a claim that grants a
+`(namespace, ServiceAccount)` pair GCP permissions through GKE Workload
+Identity — project roles (`roles`) and per-bucket roles (`bucketRoles`), within
+the set `opentofu/gcp/gke/init` lets Crossplane grant (the prediction-only
+`xplane_vertex_predict` role among them). See
+`observability/gcp-0/runlore/workloadidentity.yaml` for an example.
+
 **EPI (EKS Pod Identity)** — the composition that grants a pod IAM permissions
 via EKS Pod Identity (never IRSA — see
 [ADR-0002]({{< relref "/docs/decisions/0002-eks-pod-identity-over-irsa.md" >}})).
@@ -30,9 +37,11 @@ Produces an IAM Role, an IAM Policy, and a Pod Identity Association scoped to
 a `(namespace, ServiceAccount)` pair.
 
 **Stack** — a Terramate unit of OpenTofu configuration with its own state:
-`network`, `openbao/cluster`, `openbao/management`, `eks/init`,
-`eks/configure`, `gke/init`, `gke/configure`, `llm-platform`. Terramate
-orchestrates dependencies and ordering across stacks; `tofu` runs within one.
+per cloud `network`, `openbao/{lineage,cluster,management}`, then `eks/init` and
+`eks/configure` or `gke/init` and `gke/configure` (plus `llm-platform` on AWS
+and `workforce-identity` on GCP), and the cloud-neutral `shared/tailscale` and
+`shared/aws-gcp-federation`. Terramate orchestrates dependencies and ordering
+across stacks; `tofu` runs within one.
 
 **Reconciliation** — Flux's continuous loop of comparing the cluster's actual
 state to what Git declares, and applying the difference. "Reconciled" means
@@ -78,3 +87,30 @@ and its `configuration-gcp` sibling) and the shared `-core` they depend on
 **Shard** — a Flux controller partition; this repository runs two (default and
 `apps`, via `sharding.fluxcd.io/key`) — the sharp edge that comes with them is
 on [Repository structure]({{< relref "/docs/platform/gitops/repository-structure.md" >}}).
+
+**Primary cloud** — the one cloud that hosts the identity provider, set by
+`primary_cloud` in `opentofu/config.tm.hcl` (today `gcp`). A cluster on the
+other cloud consumes that directory or is not built
+([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})).
+
+**Seed** — a frozen, dated copy of a database's backup in object storage
+(`zitadel-<date>-<uid>`), which a `SQLInstance` restores from on its next
+bootstrap. See [Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}}).
+
+**Lineage** — OpenBao's durable form: the seal key, the bootstrap secrets and
+the snapshot bucket, which survive every teardown so a rebuilt OpenBao comes
+back with its data
+([ADR-0033]({{< relref "/docs/decisions/0033-openbao-store-of-record-lineage.md" >}})).
+
+**ai-native-ref** — the repository that holds the AI platform's manifests. This
+repository pins one signed release of it (`flux/sources/ocirepo-ai-native-ref.yaml`)
+and reconciles it through three umbrella Kustomizations: `ai-gateway`,
+`agent-platform` and `llm-platform`. Documented at
+[airef.ogenki.io](https://airef.ogenki.io/).
+
+**Maku** — the agent platform deployed by `agent-platform`: it turns a labelled
+issue into a pull request written by sandboxed agents, and its merge gate decides
+which may merge without a human. Documented at [maku.build](https://maku.build).
+
+**Fence** — `factory:` in `.github/agent-factory.yaml`: the one cluster whose
+Maku factory may act on this repository (today `gcp-0`).

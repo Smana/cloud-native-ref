@@ -2,7 +2,7 @@
 title: Documentation
 weight: 1
 description: Everything about building, running and reusing this platform.
-lastVerified: 2026-08-20
+lastVerified: 2026-12-18
 ---
 
 This platform runs on **AWS EKS and GCP GKE**, from one repository and one Flux
@@ -26,5 +26,6 @@ differ, and what is still missing on GCP.
   technology stack, commands, CI, the platform constitution.
 - **[Decisions]({{< relref "/docs/decisions/_index.md" >}})** — the architecture
   decision records, including what each choice was made *over*.
-- **[AI platform ↗](https://airef.ogenki.io/)** — model serving and the agent
-  factory, an opt-in layer on this platform with its own repository and site.
+- **[AI platform ↗](https://airef.ogenki.io/)** — model serving, the AI gateway
+  and [Maku](https://maku.build), an opt-in layer on this platform with its own
+  repository and site.

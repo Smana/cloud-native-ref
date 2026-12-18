@@ -1,8 +1,8 @@
 ---
 title: OpenBao
 weight: 10
-description: Namespace layout, the lineage and rehydrate-at-boot, operator login, JWT machine auth, backup and restore, and the 2.6.x concurrency constraint.
-lastVerified: 2026-09-02
+description: Namespace layout, the lineage and rehydrate-at-boot, operator login, JWT machine auth, backup and restore, and the management-stack concurrency constraint.
+lastVerified: 2026-12-18
 ---
 
 [Foundations]({{< relref "/docs/platform/foundations/aws.md#the-openbao-cluster-stack" >}})
@@ -13,8 +13,15 @@ covers what runs on top of that cluster:
 `opentofu/aws/openbao/management/` layers namespaces, auth methods, the PKI, and
 policies onto it, and this is the operational surface every other security
 page and the [Access]({{< relref "/docs/get-started/access.md" >}}) guide
-build on. `gcp-0` runs its own pair of stacks with a handful of deltas — see
-[On GCP](#on-gcp-gcp-0) at the bottom.
+build on.
+
+{{< callout type="info" >}}
+**Both clouds run the same design; the examples on this page use `aws-0`'s names.**
+`gcp-0`, the live cluster, mirrors every stack under `opentofu/gcp/openbao/`, and its
+management stack takes the human logins, the `platform/` and `apps/` mounts and their
+policies from one module, `opentofu/shared/modules/openbao-store-of-record/`. The names that differ — address, Secret
+Manager entries, bucket, seal — are tabled in [On GCP](#on-gcp-gcp-0) at the bottom.
+{{< /callout >}}
 
 One secret predates both stacks: OpenBao's own server certificate — the leaf
 terminating TLS on `bao.priv.aws.ogenki.io:8200`, see
@@ -26,16 +33,16 @@ stack's `variables.tfvars`) by `opentofu/aws/openbao/cluster/` before the
 management stack in this page ever runs.
 
 {{< callout type="warning" >}}
-**OpenBao stays on the 2.6 line (currently 2.6.2), not pinned back to an
-older release.** 2.6.x carries [openbao/openbao#3411](https://github.com/openbao/openbao/issues/3411)
-(inconsistent lock ordering between the core mounts lock and the namespace
-lock, still open upstream) — but the concurrency that triggers it is the
-management stack's own, not OpenBao's, and the fix is `-parallelism=1` on
-both `apply` and `destroy` in `opentofu/aws/openbao/management/workflows.tm.hcl`,
-marked in-code as load-bearing, not a caution. Older notes said "pin back to
-2.5.5" — that's stale; don't repeat it. If you ever see `bao status` hang
-against `127.0.0.1`, that's a **core deadlock**, not a VPN problem — check
-the parallelism setting before chasing network connectivity.
+**The management stacks apply with `-parallelism=1`, and that is load-bearing.**
+OpenBao tracks the current release (`openbao_version` in each cloud's
+`opentofu/<cloud>/openbao/cluster/variables.tf`) rather than pinning an old one.
+[openbao/openbao#3411](https://github.com/openbao/openbao/issues/3411) — inconsistent lock
+ordering between the core mounts lock and the namespace lock — wedges the core when the stack
+writes mounts and auth backends concurrently on a small node. Serialising the stack removes
+the race: both `opentofu/aws/openbao/management/workflows.tm.hcl` and its GCP twin carry the
+flag, with the reproduction in the comments. If `bao status` hangs against `127.0.0.1`, that
+is a **core deadlock**, not a VPN problem — check the parallelism setting before chasing the
+network.
 {{< /callout >}}
 
 ## Namespace layout
@@ -51,10 +58,9 @@ either side, because the last tenant namespace was removed with ADR-0036:
 
 - **Root namespace** holds every shared platform service: the PKI mount
   (`pki_private_issuer`), the per-cluster JWT auth mounts (`jwt/aws-0`,
-  `jwt/gcp-0`), the `lineage/` bookkeeping mount, the `oidc/` mount and its
-  identity groups, the `userpass` operator login, and the **two kv-v2 secret
-  mounts** — `platform/` and `apps/`. One login carries every platform policy,
-  instead of one login per namespace.
+  `jwt/gcp-0`), the `oidc/` mount and its identity groups, the `userpass`
+  operator login, and the kv-v2 mounts tabled below. One login carries every
+  platform policy, instead of one login per namespace.
 - **The secret mounts are in root on purpose.** A policy binds only within the
   namespace it is created in, so a mount in a child namespace cannot be reached
   by a policy attached to a root identity group — and the OIDC groups that
@@ -73,6 +79,19 @@ either side, because the last tenant namespace was removed with ADR-0036:
 - Cluster-wide endpoints such as `sys/storage/raft/*` are callable **only**
   from root — the API rejects them from any child namespace with a 404
   `unsupported path`, no matter what the token's policy grants.
+
+| kv-v2 mount | Holds | Read by |
+|---|---|---|
+| `platform/` | Platform credentials | the `external-secrets` ClusterSecretStore |
+| `apps/` | Application secrets, one prefix per app | the app's own ZITADEL group, and its workloads |
+| `agents/` | The AI agents' GitHub App and model keys | only the agent platform's own SecretStore |
+| `merge-gate/` | The merge gate's GitHub App secret | only the merge gate's own SecretStore |
+| `lineage/` | `check_timestamp`, the snapshot freshness marker | the snapshot job and a restore |
+
+`agents/` and `merge-gate/` are mounts of their own because `platform/` is
+readable through a ClusterSecretStore any namespace can reference; the
+AI platform's [host contract](https://airef.ogenki.io/docs/reference/host-contract/)
+names them.
 
 ## The lineage, and rehydrate at boot
 
@@ -109,8 +128,7 @@ would fail every workload login against a mount reporting perfectly healthy.
 
 `scripts/provision/openbao-adopt-jwt-mount.sh` runs before that apply on both clouds — it
 imports the restored mount and its roles into state so the apply *updates* the
-issuer instead of failing to create it. Observed doing exactly that on a
-2026-09-06 rebuild:
+issuer instead of failing to create it. A rebuild's plan shows exactly that:
 
 ```
 bound_issuer = ".../id/A0F8FD418B41D2BABB156BCFBF4BF5E2"   # the destroyed cluster
@@ -134,8 +152,7 @@ was already a hand-created prerequisite).
 
 ## Operator login
 
-On `aws-0`, human operators authenticate with `userpass`, not the root
-token. The root token is **not** retired: it stays valid for the lineage and is
+Human operators authenticate with `userpass`, not the root token. The root token is **not** retired: it stays valid for the lineage and is
 what the **management stack** authenticates with, from an operator's or CI's
 context — its `vault` provider reads it straight out of Secrets Manager.
 `rehydrate` does **not** use it: it authenticates with the throwaway root token
@@ -144,9 +161,9 @@ from the lineage's recovery keys. It never reads the stored root token at all,
 which is what lets a rehydrate work on a node whose token store is about to be
 replaced wholesale. Human OIDC login exists too
 ([ADR-0034]({{< relref "/docs/decisions/0034-openbao-oidc-via-zitadel-project-roles.md" >}})) —
-`userpass` stays anyway, as its break-glass fallback. `gcp-0` has no
-`userpass`, see [On GCP](#on-gcp-gcp-0). The backend and user are provisioned
-by Terraform (`opentofu/aws/openbao/management/auth.tf`), not created by hand:
+`userpass` stays anyway, as its break-glass fallback. Both are provisioned by
+OpenTofu, not created by hand: `opentofu/aws/openbao/management/auth.tf` and
+`oidc.tf` on AWS, the shared module on GCP.
 
 ```bash
 export VAULT_ADDR=https://bao.priv.aws.ogenki.io:8200
@@ -165,11 +182,14 @@ aws secretsmanager get-secret-value \
   --query SecretString --output text | jq
 ```
 
-The `admin` login carries both the `admin` and `pki-admin` policies. It has
-no `token_bound_cidrs`, unlike the tenant AppRole below — the only route to
-the API is the internal NLB, so the network is already constrained, and a
-CIDR bind on the one break-glass credential buys nothing against the risk of
-locking yourself out of the secrets store.
+On `gcp-0` the same credential sits in Secret Manager as
+`openbao-priv-gcp-admin-credentials` (`{username, password, address}`).
+
+The `admin` login carries the `admin`, `pki-admin` and `secrets-admin`
+policies. It has no `token_bound_cidrs`: the only route to the API is the
+internal load balancer, so the network is already constrained, and a CIDR bind
+on the one break-glass credential buys nothing against the risk of locking
+yourself out of the secrets store.
 
 ### OIDC client rotation
 
@@ -178,8 +198,8 @@ ignores `oidc_client_id`, `oidc_client_secret` and `bound_audiences` on it — t
 with ZITADEL, not with a re-apply. `scripts/provision/zitadel-oidc-clients.sh`'s `sync` command owns them:
 every AWS deploy's `stage4-oidc-clients` job reconciles OpenBao's client against whatever ZITADEL
 currently issues, and `stage5-verify-openbao-oidc` halts the deploy if OpenBao, the secret store
-and ZITADEL ever disagree (#2045). Because the plan no longer sees those fields, the management
-stack's `drift detect` runs the same check and reports a disagreement as drift (#2084).
+and ZITADEL ever disagree. Because the plan no longer sees those fields, the management
+stack's `drift detect` runs the same check and reports a disagreement as drift.
 
 **The first deploy on a new platform ends red at `stage5`, and that is expected.** The management
 stack ran before ZITADEL issued the client, so there is no `oidc/` mount yet. Apply it once, from
@@ -237,14 +257,10 @@ path "lineage/data/check_timestamp" {
 }
 ```
 
-The former AppRole backend, its `snapshot-agent` and `cert-manager` roles and
-their Secrets Manager entries are gone. The `app` tenant namespace keeps its
-own AppRole as the worked tenancy example: it has no minted `SecretID` and so
-no Secrets Manager entry at all, because nothing consumes it yet and an unused
-live credential is worse than none
-(`opentofu/aws/openbao/management/auth.tf`) — mint one by hand with
-`bao write -f -namespace=app auth/approle/role/app/secret-id` only when
-something needs it.
+**There is no AppRole anywhere.** The former backend, its `snapshot-agent` and
+`cert-manager` roles, the `app` tenant namespace's own AppRole and every
+Secrets Manager entry that held a credential for them are gone: a JWT login
+mints nothing long-lived, so there is nothing to rotate or leak.
 
 ## Cluster initialisation
 
@@ -389,7 +405,7 @@ the drill can never tell you your application secrets came back. After any
 restore you care about, read one:
 
 ```bash
-VAULT_NAMESPACE=app bao kv get -mount=secret <a-key-you-know>
+bao kv get -mount=apps <app>/<a-key-you-know>
 ```
 {{< /callout >}}
 
@@ -418,9 +434,9 @@ Prerequisites worth stating plainly:
   the PKI issuer chains to the offline root. Its inputs are in place:
   `openbao-root-ca.pem` is committed under `.github/`, and the three repository
   variables it reads (`AWS_DRILL_ROLE_ARN`, `GCP_DRILL_WIF_PROVIDER`,
-  `GCP_DRILL_SERVICE_ACCOUNT`) are set. It ran green on 2026-09-06, restoring the
-  snapshot the previous evening's teardown had taken and verifying the issuer
-  against the committed offline root with `openssl verify`. A second job asserts
+  `GCP_DRILL_SERVICE_ACCOUNT`) are set. A run restores the snapshot the last
+  teardown took and verifies the issuer against the committed offline root with
+  `openssl verify`. A second job asserts
   the seal unwraps on `AWS_WEB_IDENTITY_TOKEN_FILE` alone, having first checked no
   static credential is present — separate because static credentials outrank web
   identity in the AWS SDK's chain, so a combined job would pass either way.
@@ -429,24 +445,42 @@ Prerequisites worth stating plainly:
 ## On GCP (gcp-0)
 
 `gcp-0` runs the same three-stack shape — `opentofu/gcp/openbao/lineage/`,
-`opentofu/gcp/openbao/cluster/` and `opentofu/gcp/openbao/management/` —
-against `https://bao.priv.gcp.ogenki.io:8200`, with GCP Secret Manager in
-Secrets Manager's role: `openbao-priv-gcp-server-cert`,
-`openbao-priv-gcp-root-token`, `openbao-priv-gcp-recovery-keys`,
-`openbao-priv-gcp-intermediate-ca` and `openbao-priv-gcp-ca-chain` (dash
-names — a GCP secret ID cannot contain `/`). The deltas from everything
-above:
+`opentofu/gcp/openbao/cluster/` and `opentofu/gcp/openbao/management/` — and
+the same mounts, logins and policies. Only the names change:
 
-- **Root namespace only, root token as operator access.** The GCP management
-  stack has no `namespaces.tf` and no `userpass` — operators use the root
-  token from `openbao-priv-gcp-root-token`. There is no `app` namespace and
-  so no tenant AppRole either.
+| | `aws-0` | `gcp-0` |
+|---|---|---|
+| Address | `https://bao.priv.aws.ogenki.io:8200` | `https://bao.priv.gcp.ogenki.io:8200` |
+| Secret store | AWS Secrets Manager, slash names (`openbao/cloud-native-ref/tokens/root`) | GCP Secret Manager, dash names (`openbao-priv-gcp-root-token`), because a GCP secret ID cannot contain `/` |
+| Hand-seeded entries | server cert, CA chain, root token, recovery keys, intermediate | `openbao-priv-gcp-server-cert`, `openbao-priv-gcp-ca-chain`, `openbao-priv-gcp-root-token`, `openbao-priv-gcp-recovery-keys`, `openbao-priv-gcp-intermediate-ca` |
+| Break-glass password | `openbao/cloud-native-ref/users/admin` | `openbao-priv-gcp-admin-credentials` |
+| Snapshot bucket | `eu-west-3-ogenki-openbao-snapshot` (S3) | `ogenki-435905-ogenki-openbao-snapshot` (GCS) |
+| Seal | `alias/openbao-seal`, AWS KMS multi-region | `seal_provider`: `gcpckms` (default, its own Cloud KMS key) or `awskms` (standby for the AWS lineage) |
+| Humans and secret mounts | `auth.tf`, `oidc.tf`, `mounts.tf` in the stack | `opentofu/shared/modules/openbao-store-of-record/`, plus `agents/` and `merge-gate/` in the stack |
+
+The behavioural deltas:
+
 - **Snapshots ship to GCS.** `security/gcp-0/openbao-snapshot/` patches the
-  shared CronJob with `CLOUD=gcp`; `scripts/provision/openbao-snapshot.sh` branches to
-  `gcloud storage` / `gs://` on that switch. The cluster is single-node Raft,
-  rehydrated from `ogenki-435905-ogenki-openbao-snapshot` like AWS; with
-  `seal_provider = "awskms"` it is the standby for the AWS lineage — see
-  [OpenBao cross-cloud failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md" >}}).
+  shared CronJob with `CLOUD=gcp`; `scripts/provision/openbao-snapshot.sh`
+  branches to `gcloud storage` / `gs://` on that switch. The cluster is
+  single-node Raft, rehydrated from its own bucket on every deploy.
+- **Every snapshot name carries the seal that wrote it**
+  (`<UTC timestamp>-<seal>.snap`, for example `-gcpckms.snap`), because Raft data
+  is barrier-encrypted under that seal and only a node with the same seal can
+  restore it. The GCS bucket also receives the AWS lineage's `-awskms.snap`
+  objects from the mirror, so `rehydrate` on a `gcpckms` node skips objects
+  sealed by another provider only when told to:
+  `OPENBAO_SNAPSHOT_SKIP_FOREIGN_SEAL=true` restores the newest snapshot this
+  node can unseal. Without it, a newest object sealed elsewhere stops the deploy
+  with the options spelled out, rather than silently picking an older one.
+- **`awskms` makes `gcp-0` the standby of the AWS lineage**: it restores the AWS
+  snapshots with the same multi-region key, reached through a federated role —
+  see [OpenBao cross-cloud failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md" >}}).
 - **`scripts/provision/openbao-config.sh` takes `--cloud gcp`** (plus `--project`), and
   its `ca` subcommand reads `openbao-priv-gcp-ca-chain` as raw PEM rather
-  than AWS's JSON-shaped `certificates/priv.aws.ogenki.io/ca-chain`.
+  than AWS's JSON-shaped `certificates/priv.aws.ogenki.io/ca-chain`:
+
+  ```bash
+  scripts/provision/openbao-config.sh ca --cloud gcp --project ogenki-435905 \
+    --root-ca-secret-name openbao-priv-gcp-ca-chain --ca-output-file .tls/ca.pem
+  ```

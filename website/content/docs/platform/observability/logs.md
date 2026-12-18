@@ -2,7 +2,7 @@
 title: Logs
 weight: 20
 description: VictoriaLogs and Vector, kubernetes-event-exporter, loggen, and the LogsQL syntax rules that are easy to get wrong.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 ## VictoriaLogs
@@ -11,29 +11,37 @@ lastVerified: 2026-08-30
 the metrics stack: `helmrelease-vlsingle.yaml` (chart `victoria-logs-single`)
 is active; `helmrelease-vlcluster.yaml` (chart `victoria-logs-cluster`: 3
 replicas, HPA 2→10 on `vlselect`/`vlinsert`) is present but
-commented out of `kustomization.yaml`. Retention is explicit on both variants
-as of 2026-08-30: `retentionPeriod: 7d`, capped by `retentionDiskSpaceUsage`
-(`8GiB` on the active vlsingle, whose PVC is 10Gi; `9GiB` on the standby
-vlcluster) — before that, the active release ran on whatever the app
-defaulted to, with no value pinned in this repo. Always write the unit
-suffix: a unit-less `retentionPeriod` means **months** in the
+commented out of `kustomization.yaml`. Retention is explicit on both variants:
+`retentionPeriod: 7d`, capped by `retentionDiskSpaceUsage` (`8GiB` on the
+active vlsingle, whose PVC is 10Gi; `9GiB` on the standby vlcluster). Always
+write the unit suffix: a unit-less `retentionPeriod` means **months** in the
 VictoriaMetrics chart family.
 
 **The log shipper is Vector**, not Fluent Bit or Promtail —
 [ADR-0030]({{< relref "/docs/decisions/0030-vector-as-log-shipper.md" >}})
-records the choice. (An older draft of this documentation claimed Fluent
-Bit; that was never true of this repo and has been dropped rather than
-carried forward.)
+records the choice.
+
+```mermaid
+flowchart LR
+  pods["Container stdout<br/>every node"] --> vector["Vector<br/>DaemonSet"]
+  events["Kubernetes Events"] --> kee["kubernetes-event-exporter"]
+  vector -->|"jsonline, VL-* headers"| vl[("VictoriaLogs<br/>vlsingle :9428")]
+  vector -->|"PostgreSQL plans"| vl
+  kee -->|"Loki push API"| vl
+  vl --> grafana["Grafana<br/>VictoriaLogs datasource"]
+  vl --> vmalert["VMAlert victoria-logs<br/>rules labelled vmlog: true"]
+  vmalert -->|"recording rules"| vm[("vmsingle :8428")]
+  vmalert --> am["Alertmanager"]
+```
 
 ### One Vector pipeline, shared between both variants
 
 The Vector pipeline — sources, transforms, the PostgreSQL plan-history sinks
 and their unit tests — lives in the `vl-common-helm-values` ConfigMap
 (`observability/base/victoria-logs/vl-common-helm-values-configmap.yaml`) and
-is applied to **both** HelmReleases via `valuesFrom`. It is shared since
-2026-08-30 because the vlcluster variant had silently shipped with no
-`customConfig` at all: a scale-out would have dropped the whole PostgreSQL
-plan-history pipeline without any diff saying so.
+is applied to **both** HelmReleases via `valuesFrom`. Sharing it is what keeps
+a scale-out honest: a cluster variant with its own copy, or none, would drop
+the whole PostgreSQL plan-history pipeline without any diff saying so.
 
 Three things deliberately stay inline per variant:
 
@@ -98,34 +106,22 @@ queries that silently return nothing, not an error:
 Watches Kubernetes Events cluster-wide (`clusterName: "${cluster_name}"` tag)
 and pushes every event to the deployed vlsingle's Loki-compatible endpoint —
 `victoria-logs-victoria-logs-single-server` on port 9428
-(`observability/base/kubernetes-event-exporter/config.yaml`). That is
-the **only** path events take, and it works as of 2026-08-29.
-
-Both halves of that sentence earn their date. From 2025-08-23 to 2026-08-29
-the receiver URL pointed at the **vlcluster** `vlinsert` Service — a Service
-that has never been deployed here — so the direct push silently went nowhere
-for a year; events only turned up in VictoriaLogs by accident, because a
-second receiver (`dump`) wrote them to `/dev/stdout` and Vector re-ingested
-the container log. The `dump` receiver is now deleted too: under the fork's
-file sink it rendered every event as a contentless `{}` noise line, and it
-was never a fallback (if the informer stops, no receiver gets anything). The
-exporter's own operational logs are structured now as well
+(`observability/base/kubernetes-event-exporter/config.yaml`). That is the
+**only** path events take: there is no `dump`-to-stdout receiver for Vector to
+re-ingest, so if the exporter stops, events stop arriving — which is what its
+alert is for. The exporter's own operational logs are structured
 (`logFormat: json`, `logLevel: info`).
 
-Its metrics are real for the first time: the old chart's `metrics.enabled: false`
-silently discarded the `serviceMonitor.enabled: true` nested under it, so nothing
-ever scraped it. A `ServiceMonitor` now ships directly in `observability`, plus
-one repaired alert, `KubernetesEventExporterWatchErrors` (`severity: warning`,
-sustained `rate > 0` for 15m), authored as a standalone `VMRule`
-(`observability/base/kubernetes-event-exporter/vmrule.yaml`) like every other
-alert in this repository. The alert's message
-deliberately names no namespace: the fork registers `WatchErrors` as a
-labelless counter, so the previous per-namespace grouping could never have
-matched anything. Image stays `ghcr.io/civitatis/kubernetes-event-exporter:1.8`,
-a community fork. The chart that pulled it is gone entirely: Bitnami's is
-dropped, and its rendered output is vendored as plain manifests under
-`observability/base/kubernetes-event-exporter/`
-([ADR-0040]({{< relref "/docs/decisions/0040-vendor-kubernetes-event-exporter-manifests.md" >}})).
+| | |
+|---|---|
+| Image | `ghcr.io/civitatis/kubernetes-event-exporter`, a maintained community fork |
+| Manifests | Vendored as plain YAML under `observability/base/kubernetes-event-exporter/` — no chart ([ADR-0040]({{< relref "/docs/decisions/0040-vendor-kubernetes-event-exporter-manifests.md" >}})) |
+| Metrics | A `ServiceMonitor` shipped beside the Deployment |
+| Alert | `KubernetesEventExporterWatchErrors` (`severity: warning`, sustained `rate > 0` for 15m), a standalone `VMRule` in `vmrule.yaml` |
+
+The alert's message deliberately names no namespace: the fork registers
+`WatchErrors` as a labelless counter, so a per-namespace grouping could never
+match anything.
 
 ## loggen
 
@@ -160,7 +156,21 @@ spec:
           expr: 'kubernetes.pod_labels.app.kubernetes.io/instance:"loggen" AND log.status:"5"* | stats by (kubernetes.pod_name) count() as server_errors | filter server_errors:>100'
 ```
 
+It fires when one pod logs more than 100 responses with a 5xx status inside
+the rule's window.
+
 The `vmlog: "true"` label is what makes this rule visible to
 `victoria-logs`'s own `VMAlert` (`vmalert-vlsingle.yaml`), whose
 `ruleSelector.matchLabels` is scoped to exactly that label — VictoriaMetrics'
 default `VMAlert` (evaluating PromQL rules against `vmsingle`) never sees it.
+Three more settings on that `VMAlert` matter when you add rules:
+
+| Setting | Value | Why |
+|---|---|---|
+| `ruleNamespaceSelector` | `{}` | Rules are selected from **every** namespace, not only `observability`. A LogsQL `VMRule` shipped by another repository — the AI platform's, for instance — is evaluated as long as it carries `vmlog: "true"` |
+| `remoteWrite` / `remoteRead` | `vmsingle-victoria-metrics-k8s-stack` on `:8428` | Recording rules and alert state land in, and restore from, the metrics store — VictoriaMetrics single serves both APIs on `:8428` |
+| `remoteWrite.disablePathAppend` | `"true"` | The URL already carries `/api/v1/write`; without the flag VMAlert appends it a second time |
+| `externalLabels.cluster` | `${cluster_name}` | Every log-based alert says which cluster it came from, as the PromQL ones do |
+
+The vlcluster variant (`vmalert-vlcluster.yaml`) carries the same settings
+against `vlselect`.

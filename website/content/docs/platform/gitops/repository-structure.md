@@ -2,7 +2,7 @@
 title: Repository Structure
 weight: 20
 description: How Flux actually assembles what it applies — the ArtifactGenerator/ExternalArtifact split and controller sharding.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-18
 ---
 
 [Repository Layout]({{< relref "/docs/reference/repository-layout.md" >}})
@@ -44,7 +44,7 @@ Every domain Kustomization then points `sourceRef` at its own slice —
 `infrastructure.yaml` at `infra-artifact`, `security.yaml` at
 `security-artifact`, and so on — instead of at the full repository.
 
-Three kinds of Kustomization are the exception, necessarily: `flux-artifact-generators`
+Two kinds of Kustomization are the exception, necessarily: `flux-artifact-generators`
 (which applies the `ArtifactGenerator` above, so it has to read the
 `GitRepository` directly — the `ExternalArtifact`s don't exist until it
 runs) and the three AI umbrellas (`ai-gateway`, `agent-platform`,

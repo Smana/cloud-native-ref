@@ -2,7 +2,7 @@
 title: AWS
 weight: 20
 description: Deploy the platform on AWS — three sequential stages, about thirty minutes.
-lastVerified: 2026-10-17
+lastVerified: 2026-12-18
 ---
 
 AWS is one of two implemented cloud lanes — see
@@ -20,8 +20,9 @@ and `clusters/aws-0/security/zitadel.yaml` is suspended; ADR-0027 does not
 support an AWS cluster beside a GCP primary. Rebuilding `aws-0` means moving the
 identity provider back first —
 [Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
-The Agent Factory is fenced to `gcp-0` (`factory: gcp-0` in
-`.github/agent-factory.yaml`).
+[Maku](https://maku.build)'s factory is fenced to `gcp-0` (`factory: gcp-0` in
+`.github/agent-factory.yaml`), so a rebuilt `aws-0` takes no agent work until
+that fence moves too.
 {{< /callout >}}
 
 ## Configure before deploying
@@ -52,8 +53,25 @@ a stack expects is to read the file already sitting next to it.
    export TF_VAR_tailscale_api_key=<YOUR_TAILSCALE_API_KEY>
    ```
 
-5. Decide on the AI layer. **aws-0 ships with `ai-gateway` and
-   `agent-platform` live**, and both read model-provider keys that a fork does
+5. Decide on Vertex AI federation. `aws-0`'s model gateway reaches Gemini on
+   Vertex AI through Workload Identity Federation, with no Google key
+   ([ADR-0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}})).
+   The committed `opentofu/shared/aws-gcp-federation/variables.tfvars` sets
+   `vertex_federation_enabled = true`, and that stack runs on **every** deploy,
+   so an AWS deploy then needs Google Application Default Credentials and the
+   `xplane_vertex_predict` role that `opentofu/gcp/gke/init` creates. On an
+   AWS-only fork, turn it off and clear the two values the cluster receives:
+
+   | File | Set |
+   |---|---|
+   | `opentofu/shared/aws-gcp-federation/variables.tfvars` | `vertex_federation_enabled = false` |
+   | `opentofu/aws/eks/configure/variables.tfvars` | `gcp_project_id = ""` and `gcp_vertex_wif_audience = ""` |
+
+   With the flag off the stack never calls Google, and empty values leave the
+   gateway with no Google identity.
+
+6. Decide on the AI layer. **`ai-gateway` and `agent-platform` are unsuspended
+   in Git** (`clusters/aws-0/`), and both read model-provider keys that a fork does
    not have: `platform-llm-api-keys` in AWS Secrets Manager, plus keys in
    OpenBao. Nothing fails at deploy time; the gateway serves errors and the
    agent runs fail later. Either seed the keys
@@ -74,7 +92,7 @@ cannot touch the dated seeds (named `zitadel-*` / `harbor-*`, never
 
 ```bash
 cd opentofu
-terramate script run deploy
+terramate script run deploy          # TM_CLOUD defaults to aws
 ```
 
 **That is the whole deploy.** One command, from `opentofu/`, for all three
@@ -106,8 +124,9 @@ What that one command does, in order:
 
 **`shared/tailscale`** first — the tailnet-wide singletons `network` declares in
 its `after` list. The same run also applies `shared/aws-gcp-federation`, which
-belongs to the `shared` lane rather than either cloud: the GCP lane needs it and
-it costs nothing idle here.
+belongs to the `shared` lane rather than either cloud: it lets `gcp-0` reach the
+public Route 53 zone and, with `vertex_federation_enabled`, lets `aws-0`'s model
+gateway call Vertex AI. It costs nothing idle.
 
 **Stage 1 — the network.** A VPC across three availability zones, public and
 private subnets, a Route53 private hosted zone, VPC endpoints, and the Tailscale

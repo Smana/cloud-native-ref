@@ -2,30 +2,51 @@
 title: Migrate the identity provider
 weight: 50
 description: Move ZITADEL between clouds — the database seed, its masterkey, the admin PAT and the client secrets travel together, or the result authenticates nobody.
-lastVerified: 2026-10-17
+lastVerified: 2026-12-18
 ---
 
 ZITADEL is a **primary-cloud singleton**
 ([ADR-0027]({{< relref "/docs/decisions/0027-primary-cloud-provider.md" >}})):
-one directory, hosted on AWS by default, that *relocates* rather than duplicates.
-You need this page in one situation — you bootstrapped on one cloud and now want
-the other to host the identity provider. It is not part of a normal deploy.
+one directory, hosted by whichever cloud `primary_cloud` names, that *relocates*
+rather than duplicates. Today that is **GCP**: `gcp-0` hosts ZITADEL and
+`aws-0` is torn down. You need this page in one situation — you want the other
+cloud to host the identity provider. It is not part of a normal deploy.
+
+| Path | What moves | What is lost | When to use it |
+|---|---|---|---|
+| **Full migration** (this page) | the source directory: seed, masterkey, PAT, client secrets | nothing | users and grants made on the source must survive |
+| **Restore the target's own seed** | nothing; the target restores its own newest generation | every change made only in the source directory | the source is already gone, or its directory holds nothing new |
 
 {{< callout type="warning" >}}
-**Designed, not yet proven end to end.** Every step below uses scripts verified
-in [Set up single sign-on]({{< relref "/docs/get-started/sso.md" >}}) and
+**The full migration is designed, not yet proven end to end.** Every step below
+uses scripts verified in
+[Set up single sign-on]({{< relref "/docs/get-started/sso.md" >}}) and
 [Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}}), but
-the sequence as a whole has not been run. The 2026-10-17 switch to GCP did not
-run it either: `aws-0` was torn down, and `gcp-0` restored **its own** earlier
-directory from the `zitadel-20260828` seed rather than receiving `aws-0`'s. Users
-and grants made only in the AWS directory did not move, and with no PAT copied
-the owner minted one by hand (the recovery callout in
-[Set up single sign-on]({{< relref "/docs/get-started/sso.md" >}})). The
-2026-10-30 switch back to AWS skipped it the same way: `aws-0` restored its
-2026-10-16 seed, and changes made only in `gcp-0`'s directory were lost. The
-2026-11-25 switch to GCP restored `gcp-0`'s own newest generation
-(`zitadel-20261114-b7ee8335`), after an older seed failed against the stored PAT.
+the sequence as a whole has not been run. Every primary-cloud switch so far took
+the second path: the outgoing cluster was torn down and the incoming one
+restored **its own** newest dated seed. That seed must be the directory's newest
+generation — an older one no longer matches the stored admin PAT and client ids
+([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})).
 {{< /callout >}}
+
+```mermaid
+flowchart LR
+  subgraph src["Source cloud"]
+    db1[("ZITADEL database")] --> seed["1 · Frozen seed"]
+    mk1["Masterkey<br/>(OpenBao)"]
+    pat1["Admin PAT +<br/>client secrets<br/>(secret store)"]
+  end
+  subgraph dst["Target cloud"]
+    seed2["Seed copy"] --> db2[("Restored ZITADEL")]
+    mk2["Masterkey"] --> db2
+    pat2["PAT + secrets"] --> sync["7 · SSO sync<br/>rewrites the domain"]
+    sync --> db2
+  end
+  seed --> seed2
+  mk1 --> mk2
+  pat1 --> pat2
+  flip["5 · Flip primary_cloud<br/>and the Flux suspends"] --> db2
+```
 
 ## Four things move, not one
 
@@ -38,7 +59,7 @@ authenticates nobody:
 | 1 | **Database seed** | CNPG backup | Holds users, IdP links, role grants, and OIDC app rows — but client secret **hashes**, not plaintext |
 | 2 | **Masterkey** | `ZITADEL_MASTERKEY` in OpenBao `platform/zitadel/envvars` | The seed is encrypted with it: under another masterkey the restore cannot read its own keys ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})) |
 | 3 | **Admin PAT** | the source cloud's secret store | Never in the database. Every setup script resolves it first |
-| 4 | **Five client secrets** | the source cloud's secret store | Written once at creation, because ZITADEL returns a client secret exactly once. One left behind is rotated by the next sync, at the cost of a consumer restart ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})) |
+| 4 | **The client secrets** | the source cloud's secret store, one key per confidential client ([what step 1 registers]({{< relref "/docs/get-started/sso.md#what-step-1-registers" >}})) | Written once at creation, because ZITADEL returns a client secret exactly once. One left behind is rotated by the next sync, at the cost of a consumer restart ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})) |
 
 Move only the database and you get the compounding failure: the restored rows
 point every OIDC client at the **old** domain, and the one tool that fixes that —
@@ -48,7 +69,7 @@ configuration broke.
 
 ## The procedure
 
-Examples are AWS → GCP; reverse the cloud arguments to go the other way.
+Examples are AWS → GCP; reverse the cloud arguments to go the other way (from today's GCP primary back to AWS).
 
 **1. Freeze a seed on the source cloud** — same step as
 [Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}}):
@@ -122,15 +143,17 @@ from `primary_cloud` and passed as a `-var`, which wins over the file — adding
 it there changes nothing and reports no error. `./scripts/ci/validate-idp-topology.sh`
 fails in CI if the two gates disagree.
 
-In practice the flip is a `git revert` of the previous flip commit (#2862 before the
-2026-11-25 switch), plus a fence in each AI repository: ai-native-ref, runlore and
-runlore-kb. A repository that requires the `maku/merge-gate` status cannot merge its
-fence while no factory is live, so it needs an admin merge.
+In practice the flip is a `git revert` of the previous primary-cloud flip commit.
+It travels with the factory fence: `factory:` in `.github/agent-factory.yaml`
+names the cluster whose [Maku](https://maku.build) factory may act on this
+repository, and ai-native-ref, runlore and runlore-kb carry the same fence. A
+repository that requires the `maku/merge-gate` status cannot merge its fence
+while no factory is live, so that one PR needs an admin merge.
 
 **6. Deploy:**
 
 ```bash
-cd opentofu && terramate script run deploy
+cd opentofu && TM_CLOUD=gcp terramate script run deploy   # TM_CLOUD names the target cloud
 flux reconcile kustomization zitadel -n flux-system
 ```
 

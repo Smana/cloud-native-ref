@@ -2,7 +2,7 @@
 title: GCP
 weight: 30
 description: The seven OpenTofu stacks that implement the three-stage model on GCP, and the two places GKE bootstrap is genuinely simpler than EKS.
-lastVerified: 2026-09-02
+lastVerified: 2026-12-18
 ---
 
 GCP instantiates the [three-stage model]({{< relref "/docs/platform/foundations/_index.md" >}})
@@ -16,8 +16,8 @@ Terramate applies them in this order:
 | `opentofu/gcp/openbao/lineage/` | Security | Snapshot bucket (also the mirror of AWS snapshots), node and drill identities, Storage Transfer job, GitHub WIF pool. **Persistent** |
 | `opentofu/gcp/openbao/cluster/` | Security | OpenBao on Compute Engine, single-node Raft, **Cloud KMS** or the AWS seal (standby) |
 | `opentofu/gcp/openbao/management/` | Security | The three-tier PKI, the `lineage/` marker mount, policies, and the rehydrate step. **Persistent** |
-| `opentofu/gcp/gke/init/` | Kubernetes (Stage 1) | The GKE cluster, the static node pool, Gateway API CRDs, IAM, the `flux-system` namespace and secrets |
-| `opentofu/gcp/gke/configure/` | Kubernetes (Stage 2) | Cilium, Flux Operator + Instance |
+| `opentofu/gcp/gke/init/` | Kubernetes (Stage 1) | The GKE cluster, the static node pool, the `agents-gvisor` GKE Sandbox pool, Workload Identity, IAM and the custom roles Crossplane may grant |
+| `opentofu/gcp/gke/configure/` | Kubernetes (Stage 2) | Gateway API CRDs, Cilium, Flux Operator + Instance, the `flux-system` namespace and secret, the `gke-gcp-0-vars` ConfigMap, the cluster's OpenBao JWT auth mount |
 | `opentofu/gcp/workforce-identity/` | Identity (no `after`; `gke/configure` reads its `workforce_pool_id`) | The organisation-level workforce pool federating ZITADEL, for [per-user RBAC]({{< relref "/docs/platform/security/per-user-rbac.md" >}}) on GKE |
 
 Bootstrap is two stacks here for exactly the reason it is on AWS: a provider
@@ -40,7 +40,9 @@ repository. See also [Get Started → GCP]({{< relref "/docs/get-started/gcp/_in
 | Location | `europe-west4-a` — **zonal**, not regional |
 | Cluster | GKE **Standard** ([ADR-0005](../../decisions/0005-gke-standard-self-managed-cilium.md)) |
 | Node image | `COS_CONTAINERD` |
-| Static pool | 2 × `e2-standard-4`, **spot** |
+| Static pool | 2 × `e2-standard-4`, **spot** (autoscales to 3) |
+| Agent pool | `agents-gvisor`: `e2-standard-8`, **spot**, GKE Sandbox (gVisor), 0 to 2 nodes, used only by the AI platform's agent runs |
+| Cluster ceiling | 48 vCPU / 192 GiB across every node, fixed pools included, so Node Auto-Provisioning always keeps headroom |
 | Control plane | Private endpoint, private nodes — reachable only over the tailnet |
 | Autoscaling | Node Auto-Provisioning + ComputeClass ([ADR-0006](../../decisions/0006-nap-computeclass-over-karpenter.md)) |
 
@@ -94,6 +96,25 @@ rather than assumed.
 
 Both differences were checked during the ADR-0005 validation, not inferred from
 documentation.
+
+## Custom IAM roles
+
+`opentofu/gcp/gke/init/iam.tf` creates four custom roles, each narrower than any
+predefined role, and named by generation (`custom_role_suffix`, `_v3` today).
+Two of them are on the allowlist Crossplane may grant to a `GCPWorkloadIdentity`
+claim (`crossplane_grantable_roles`), and reach claims by name through the
+cluster vars ConfigMap:
+
+| Role | Permissions | Held by | Claims read it as |
+|---|---|---|---|
+| `xplane_dns_editor` | Record sets only: no zone deletion, no response policies | external-dns, cert-manager DNS-01 | `gcp_dns_editor_role` |
+| `xplane_vertex_predict` | `aiplatform.endpoints.predict` only | the AI platform's model gateway, for Gemini on Vertex AI | `gcp_vertex_predict_role` |
+| `xplane_storage_admin` | Bucket lifecycle and bucket IAM, no object or HMAC-key access | Crossplane, for the `App` composition's per-app buckets | — |
+| `xplane_role_reader` | `iam.roles.get` | Crossplane, so a grant can reference a custom role | — |
+
+GCP reserves a deleted custom role's ID for 37 days, so a teardown drops these
+roles from state instead of deleting them, and the next deploy adopts them
+(`scripts/ops/gcp/adopt-custom-roles.sh`, run by `stage1-cluster`).
 
 ## Identity, DNS and storage
 

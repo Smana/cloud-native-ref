@@ -2,7 +2,7 @@
 title: Troubleshooting
 weight: 40
 description: The failures that actually happen here — silent Gateway API breakage, network policy traps, claim rejections, and cascading dependencies.
-lastVerified: 2026-08-27
+lastVerified: 2026-12-18
 ---
 
 Generic Kubernetes advice is available everywhere. This page carries the
@@ -163,6 +163,24 @@ the default paths are `/healthz` and `/readyz`; override the probe `path` or
 `type` if yours differ. For slow boots add a `startup` probe rather than
 inflating `initialDelaySeconds`.
 
+## A HelmRelease stuck in remediation
+
+**Kyverno: the install fails, then uninstall remediation loops every five
+minutes.** The chart's pre-delete hook, `kyverno-scale-to-zero`, runs as
+`ServiceAccount/kyverno-admission-controller` — which a failed install never
+created. The hook waits on an identity that does not exist, the uninstall never
+finishes, and the HelmRelease retries the same remediation forever. The
+committed release sets `uninstall.disableHooks: true` in
+`security/base/kyverno/helmrelease-controller.yaml`, so remediation skips the
+hook and the next install attempt runs. Keep it when you change the release.
+
+The general pattern, for any chart:
+
+| Symptom | Check | Fix |
+|---|---|---|
+| `flux get hr` shows the same remediation retrying | `kubectl get jobs -n <ns>` for a hook job that never completes | `uninstall.disableHooks: true` on the HelmRelease, when the hook depends on something a failed install never created |
+| `install retries exhausted` | `kubectl describe hr <name> -n <ns>` for the first failure, not the last | fix that cause, then `flux reconcile hr <name> -n <ns> --force` |
+
 ## Crossplane
 
 **`<Kind>/<name> namespace not specified`** — managed resources are namespaced
@@ -181,9 +199,9 @@ first; if that returns `yes`, restart the controller.
 ## OpenBao
 
 **`bao status` hangs against 127.0.0.1** — that is a core deadlock, not a VPN
-problem. See
-[OpenBao]({{< relref "/docs/platform/security/openbao.md" >}}) for the 2.6
-line's known issue and the serialisation that works around it.
+problem. The management stacks apply with `-parallelism=1` to avoid it; see
+[OpenBao]({{< relref "/docs/platform/security/openbao.md" >}}) for the upstream
+lock-ordering issue and why the serialisation is load-bearing.
 
 ## Reading on
 

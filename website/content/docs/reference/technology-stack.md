@@ -55,10 +55,15 @@ pinned once in `opentofu/config.tm.hcl`.
 
 ## AI platform
 
-Envoy Gateway, Envoy AI Gateway, agentgateway, vLLM and the Agent Factory are
-pinned in [ai-native-ref](https://github.com/Smana/ai-native-ref), not here —
-see its [gateways](https://airef.ogenki.io/docs/how-it-works/gateways/)
-and [serving](https://airef.ogenki.io/docs/how-it-works/serving/) pages.
+Envoy Gateway, Envoy AI Gateway, agentgateway, vLLM and
+[Maku](https://maku.build) are pinned in
+[ai-native-ref](https://github.com/Smana/ai-native-ref), not here. This
+repository pins one signed ai-native-ref release, in
+`flux/sources/ocirepo-ai-native-ref.yaml`, and Flux applies its manifests — see
+the [gateways](https://airef.ogenki.io/docs/how-it-works/gateways/) and
+[serving](https://airef.ogenki.io/docs/how-it-works/serving/) pages, and
+[AI Platform]({{< relref "/docs/platform/ai-platform/_index.md" >}}) for how the
+pin reaches a cluster.
 
 ## Managed cloud services
 

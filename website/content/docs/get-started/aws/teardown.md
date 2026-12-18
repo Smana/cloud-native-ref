@@ -65,8 +65,8 @@ asks again, or exits 1 when there is no tty.
 
 {{< callout type="warning" >}}
 **Never run `terramate script run destroy` without `--reverse`.** Forward order reaches
-`aws/network` *before* the cluster: observed 2026-10-04, it destroyed the VPC endpoints and
-the NAT gateway while the EKS cluster was still ACTIVE, then failed on subnet dependencies —
+`aws/network` *before* the cluster: it destroys the VPC endpoints and the NAT gateway while
+the EKS cluster is still ACTIVE, then fails on subnet dependencies —
 leaving a running cluster on a deleted network and a state file that no longer plans cleanly.
 {{< /callout >}}
 
@@ -143,16 +143,12 @@ all of them objects *inside* the cluster that stage 1 deletes moments later. Its
 teardown is therefore tidiness, never a prerequisite, and `scripts/ops/teardown/destroy-stage2.sh`
 enforces that: `attempt` reports a failure and exits 0.
 
-Both clouds proved why the hard version is wrong:
+Both clouds have shown why a stage 2 that *must* succeed is wrong:
 
-- **2026-08-23, GKE** — the helm and kubectl providers held an access token acquired
-  at plan time. It expired mid-destroy, stage 2 failed `Unauthorized`, and the cluster
-  and both nodes were still `RUNNING` afterwards. Finished by hand, which diverged
-  state and needed `tofu state rm`.
-- **2026-08-29, EKS** — a teardown reached stage 2 with the cluster already deleted.
-  Every in-cluster delete returned `the server has asked for the client to provide
-  credentials`, against an endpoint that no longer resolved in DNS. Errors about
-  objects that had ceased to exist, failing the run.
+| Cloud | What happens | Result if stage 2 gated the delete |
+|---|---|---|
+| GKE | the helm and kubectl providers hold an access token acquired at plan time; it expires mid-destroy and stage 2 fails `Unauthorized` | the cluster and its nodes stay `RUNNING`, and finishing by hand diverges state (`tofu state rm`) |
+| EKS | a teardown reaches stage 2 with the cluster already deleted; every in-cluster delete returns `the server has asked for the client to provide credentials` against an endpoint that no longer resolves | the run fails on errors about objects that no longer exist |
 
 The usual reason to be running a destroy at all is that the cluster is broken, or its
 private endpoint is unreachable because the tailnet is down — exactly when stage 2
@@ -185,12 +181,11 @@ would never be reached.
 
 {{< callout type="warning" >}}
 The cost of skipping this is larger than it looks. `terramate script run
---reverse destroy` stops at the first failing stack. On 2026-09-02 the AWS
-stacks failed on exactly these blockers, so the sweep never reached the GCP
-stacks at all — a GKE cluster kept running because a leftover DNS record two
-stacks away blocked a hosted zone. The teardown reported failure, and anyone
-reading only the exit code would still have been billed for a whole second
-cloud.
+--reverse destroy` stops at the first failing stack. On a two-cloud teardown,
+an AWS stack failing on one of these blockers means the walk never reaches the
+GCP stacks at all — a GKE cluster keeps running because a leftover DNS record
+two stacks away blocks a hosted zone. The teardown reports failure, and anyone
+reading only the exit code is still billed for a whole second cloud.
 {{< /callout >}}
 
 The script refuses to touch anything shared: NS and SOA are never deleted, the
