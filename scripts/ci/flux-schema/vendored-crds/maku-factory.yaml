@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.58.1 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.64.0 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the factory kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -7,7 +7,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: factories.maku.ogenki.io
 spec:
   group: maku.ogenki.io
@@ -199,6 +199,20 @@ spec:
                   predictedClass:
                     maxLength: 253
                     type: string
+                type: object
+              egressProfiles:
+                additionalProperties:
+                  description: 'EgressProfileKind is when an operator-defined egress
+                    profile is reachable: "run" or "install".'
+                  enum:
+                  - run
+                  - install
+                  maxLength: 16
+                  type: string
+                description: |-
+                  EgressProfiles declares extra platform egress profiles (name -> "run" or "install") beyond
+                  the built-in run and install sets (toolchain egress design D1).
+                maxProperties: 32
                 type: object
               evaluation:
                 description: Evaluation is the team evaluation's cohort share and
@@ -396,6 +410,36 @@ spec:
                   MergeDefaults are the merge settings most repositories share (Q8): a Repository's merge
                   overrides them key by key, each key whole.
                 properties:
+                  approvalReuse:
+                    description: |-
+                      ApprovalReuse carries a bound maintainer approval from head A to a descendant head B when
+                      deterministic path, ancestry and size rules all hold. Absent: no reuse.
+                    properties:
+                      ciFixPaths:
+                        description: |-
+                          CIFixPaths allows reuse after a CI-triggered fix run when every path changed in A..B matches
+                          one of these RE2 regular expressions.
+                        items:
+                          maxLength: 256
+                          type: string
+                        maxItems: 32
+                        type: array
+                      maxLines:
+                        description: MaxLines caps added+deleted lines in A..B (1..400).
+                        maximum: 400
+                        minimum: 1
+                        type: integer
+                      maxPushes:
+                        description: MaxPushes caps how many times one bound approval
+                          may carry forward (1..5).
+                        maximum: 5
+                        minimum: 1
+                        type: integer
+                      sameFiles:
+                        description: SameFiles allows reuse when every path changed
+                          in A..B was already changed in base..A.
+                        type: boolean
+                    type: object
                   approveToMerge:
                     description: |-
                       ApproveToMerge: a maintainer's APPROVED review of the current head arms the merger on an
@@ -440,6 +484,15 @@ spec:
                       instead. Above 0 the merger App must hold actions: write.
                     format: int32
                     type: integer
+                  configCheck:
+                    description: |-
+                      ConfigCheck controls the maku/config commit status on pull requests: advisory (the default
+                      when unset) posts only when a factory configuration file changes; required posts on every
+                      pull request head so a repository ruleset can require it.
+                    enum:
+                    - advisory
+                    - required
+                    type: string
                   contractCheck:
                     description: |-
                       ContractCheck is the check run that proves a task's test contract (R21, TF7): required on
@@ -593,6 +646,15 @@ spec:
                       type: string
                   type: object
                 maxProperties: 32
+                type: object
+              projects:
+                description: 'Projects is the projects switch (projects.label): set
+                  here, it replaces the file''s.'
+                properties:
+                  label:
+                    description: Label is the GitHub label that makes an issue a project.
+                    maxLength: 50
+                    type: string
                 type: object
               resume:
                 description: Resume bounds the automatic resume of a run lost to its

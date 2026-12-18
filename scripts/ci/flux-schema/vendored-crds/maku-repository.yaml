@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.58.1 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.64.0 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the repository kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -7,7 +7,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: repositories.maku.ogenki.io
 spec:
   group: maku.ogenki.io
@@ -116,6 +116,36 @@ spec:
                 description: 'Merge is the repository''s merge settings (B2): config.Merge,
                   plus fluxSource.'
                 properties:
+                  approvalReuse:
+                    description: |-
+                      ApprovalReuse carries a bound maintainer approval from head A to a descendant head B when
+                      deterministic path, ancestry and size rules all hold. Absent: no reuse.
+                    properties:
+                      ciFixPaths:
+                        description: |-
+                          CIFixPaths allows reuse after a CI-triggered fix run when every path changed in A..B matches
+                          one of these RE2 regular expressions.
+                        items:
+                          maxLength: 256
+                          type: string
+                        maxItems: 32
+                        type: array
+                      maxLines:
+                        description: MaxLines caps added+deleted lines in A..B (1..400).
+                        maximum: 400
+                        minimum: 1
+                        type: integer
+                      maxPushes:
+                        description: MaxPushes caps how many times one bound approval
+                          may carry forward (1..5).
+                        maximum: 5
+                        minimum: 1
+                        type: integer
+                      sameFiles:
+                        description: SameFiles allows reuse when every path changed
+                          in A..B was already changed in base..A.
+                        type: boolean
+                    type: object
                   approveToMerge:
                     description: |-
                       ApproveToMerge: a maintainer's APPROVED review of the current head arms the merger on an
@@ -160,6 +190,15 @@ spec:
                       instead. Above 0 the merger App must hold actions: write.
                     format: int32
                     type: integer
+                  configCheck:
+                    description: |-
+                      ConfigCheck controls the maku/config commit status on pull requests: advisory (the default
+                      when unset) posts only when a factory configuration file changes; required posts on every
+                      pull request head so a repository ruleset can require it.
+                    enum:
+                    - advisory
+                    - required
+                    type: string
                   contractCheck:
                     description: |-
                       ContractCheck is the check run that proves a task's test contract (R21, TF7): required on
@@ -434,6 +473,66 @@ spec:
                       maxLength: 40
                       pattern: ^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$
                       type: string
+                    "on":
+                      description: On declares event triggers alongside or instead
+                        of Cron (D13, A7).
+                      items:
+                        description: |-
+                          RoutineTrigger declares one event trigger on a RoutineBinding's `on:` list (D13).
+                          Exactly one trigger kind must be set per entry.
+                        properties:
+                          defaultBranchRed:
+                            description: DefaultBranchRed fires when named checks
+                              fail on consecutive default-branch heads (D14).
+                            properties:
+                              checks:
+                                description: Checks names the check runs to watch;
+                                  omitted defaults to repository merge.verifyChecks.
+                                items:
+                                  maxLength: 128
+                                  minLength: 1
+                                  type: string
+                                maxItems: 32
+                                type: array
+                              consecutive:
+                                description: Consecutive is how many consecutive distinct
+                                  default-branch heads must fail before firing (1..3;
+                                  default 1).
+                                maximum: 3
+                                minimum: 1
+                                type: integer
+                            type: object
+                          runlore:
+                            description: RunLore routes matching RunLore findings
+                              to this routine (D15).
+                            properties:
+                              alerts:
+                                description: Alerts are RE2 regular expressions matched
+                                  against finding alert_name (1..8 entries).
+                                items:
+                                  maxLength: 256
+                                  minLength: 1
+                                  type: string
+                                maxItems: 8
+                                minItems: 1
+                                type: array
+                              minConfidence:
+                                description: MinConfidence is the minimum finding
+                                  confidence (0..1); omitted defaults to factory runlore.minConfidence.
+                                maximum: 1
+                                minimum: 0
+                                type: number
+                            required:
+                            - alerts
+                            type: object
+                        type: object
+                        x-kubernetes-validations:
+                        - message: each on entry must set exactly one trigger kind
+                            (defaultBranchRed or runlore)
+                          rule: '(has(self.defaultBranchRed) ? 1 : 0) + (has(self.runlore)
+                            ? 1 : 0) == 1'
+                      maxItems: 4
+                      type: array
                     oracleClass:
                       maxLength: 63
                       type: string
@@ -622,6 +721,41 @@ spec:
                     maximum: 720
                     minimum: 1
                     type: integer
+                  small:
+                    description: |-
+                      Small configures the size-aware small lane (D4, D5, D6): mode (off, shadow, live; default shadow),
+                      maxFiles (1..10; default 3), maxLines (1..500; default 50) and budget (light, standard; default light).
+                    properties:
+                      budget:
+                        description: 'Budget narrows quick''s tier for small-lane
+                          tasks: light (default) or standard.'
+                        enum:
+                        - light
+                        - standard
+                        maxLength: 8
+                        type: string
+                      maxFiles:
+                        description: 'MaxFiles is the maximum number of paths in ##
+                          Files for the size rule to hold (default 3, 1..10).'
+                        maximum: 10
+                        minimum: 1
+                        type: integer
+                      maxLines:
+                        description: MaxLines is the maximum changed lines at the
+                          first diff before adding a reviewer (default 50, 1..500).
+                        maximum: 500
+                        minimum: 1
+                        type: integer
+                      mode:
+                        description: Mode controls whether the size rule is off, shadow
+                          (default) or live.
+                        enum:
+                        - "off"
+                        - shadow
+                        - live
+                        maxLength: 6
+                        type: string
+                    type: object
                   stepUp:
                     description: |-
                       StepUp is whether a task of the repository steps up without asking: auto (the default), ask
@@ -679,6 +813,12 @@ spec:
                     accepted:
                       description: Accepted is always serialized, false included.
                       type: boolean
+                    demotedHash:
+                      description: |-
+                        DemotedHash is the SHA-256 hex digest of the repository policy file whose relaxation demoted
+                        this live class to shadow; non-empty while the demotion holds so restarts keep it.
+                      maxLength: 64
+                      type: string
                     lastDecision:
                       maxLength: 63
                       type: string
@@ -776,11 +916,51 @@ spec:
                   - status
                   - type
                   type: object
-                maxItems: 10
+                maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              config:
+                description: Config holds the newest valid default-branch revisions
+                  of factory-managed repository files (D6).
+                properties:
+                  lastValid:
+                    description: 'LastValid holds up to 64 entries: fence, steering/<class>.md,
+                      upkeep/<name>.md, agent-checks.'
+                    items:
+                      description: LastValidFile is one factory-managed repository
+                        file as last read valid on the default branch.
+                      properties:
+                        blobSHA:
+                          description: BlobSHA is the git blob SHA of the valid file.
+                          maxLength: 40
+                          pattern: ^[0-9a-f]{40}$
+                          type: string
+                        commit:
+                          description: Commit is the default-branch commit SHA where
+                            the valid file was read.
+                          maxLength: 40
+                          pattern: ^[0-9a-f]{40}$
+                          type: string
+                        path:
+                          description: Path is the slash-separated repository-relative
+                            file path.
+                          maxLength: 256
+                          type: string
+                        readAt:
+                          description: ReadAt is when the valid file was read.
+                          format: date-time
+                          type: string
+                      required:
+                      - path
+                      type: object
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - path
+                    x-kubernetes-list-type: map
+                type: object
               liveCount:
                 minimum: 0
                 type: integer
@@ -788,6 +968,36 @@ spec:
                 description: Merge is the repository's merge settings as resolved,
                   the Factory's defaults applied (Q8).
                 properties:
+                  approvalReuse:
+                    description: |-
+                      ApprovalReuse carries a bound maintainer approval from head A to a descendant head B when
+                      deterministic path, ancestry and size rules all hold. Absent: no reuse.
+                    properties:
+                      ciFixPaths:
+                        description: |-
+                          CIFixPaths allows reuse after a CI-triggered fix run when every path changed in A..B matches
+                          one of these RE2 regular expressions.
+                        items:
+                          maxLength: 256
+                          type: string
+                        maxItems: 32
+                        type: array
+                      maxLines:
+                        description: MaxLines caps added+deleted lines in A..B (1..400).
+                        maximum: 400
+                        minimum: 1
+                        type: integer
+                      maxPushes:
+                        description: MaxPushes caps how many times one bound approval
+                          may carry forward (1..5).
+                        maximum: 5
+                        minimum: 1
+                        type: integer
+                      sameFiles:
+                        description: SameFiles allows reuse when every path changed
+                          in A..B was already changed in base..A.
+                        type: boolean
+                    type: object
                   approveToMerge:
                     description: |-
                       ApproveToMerge: a maintainer's APPROVED review of the current head arms the merger on an
@@ -832,6 +1042,15 @@ spec:
                       instead. Above 0 the merger App must hold actions: write.
                     format: int32
                     type: integer
+                  configCheck:
+                    description: |-
+                      ConfigCheck controls the maku/config commit status on pull requests: advisory (the default
+                      when unset) posts only when a factory configuration file changes; required posts on every
+                      pull request head so a repository ruleset can require it.
+                    enum:
+                    - advisory
+                    - required
+                    type: string
                   contractCheck:
                     description: |-
                       ContractCheck is the check run that proves a task's test contract (R21, TF7): required on
