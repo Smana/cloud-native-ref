@@ -2,5 +2,25 @@
   "enabledPlugins": {
     "gitops-skills@fluxcd": true,
     "superpowers@claude-plugins-official": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(**/*key.pem)",
+      "Bash(git * --hard*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear*)",
+      "Bash(tofu destroy*)",
+      "Bash(tofu apply *-destroy*)",
+      "Bash(terramate * destroy*)",
+      "Bash(gcloud * delete*)",
+      "Bash(aws * delete-*)",
+      "Bash(aws * terminate-*)",
+      "Bash(kubectl delete namespace *)",
+      "Bash(kubectl delete ns *)",
+      "Bash(flux uninstall*)"
+    ]
   }
 }

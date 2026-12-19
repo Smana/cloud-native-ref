@@ -89,6 +89,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # What the pre-commit-terraform hooks call instead of `terraform`.
           PCT_TFPATH: tofu
+          # On a push to main, actions/checkout leaves a local `main` branch, which this
+          # local-only guard would refuse.
+          SKIP: no-commit-to-branch
 
       - name: Test the OpenBao store-of-record module
         run: |

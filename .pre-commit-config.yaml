@@ -32,6 +32,10 @@ repos:
         exclude: '^opentofu/aws/openbao/management/\.tls$'
       - id: check-executables-have-shebangs
       - id: detect-private-key
+      # The worktree rule in AGENTS.md, enforced for every harness (Claude Code, agy, kimi,
+      # Maku): a commit made on main in the shared checkout leaks into other sessions' PRs.
+      - id: no-commit-to-branch
+        args: [--branch, main]
 
   # OpenTofu/Terraform
   - repo: https://github.com/antonbabenko/pre-commit-terraform
@@ -107,5 +111,5 @@ ci:
   autoupdate_branch: ""
   autoupdate_commit_msg: "[pre-commit.ci] pre-commit autoupdate"
   autoupdate_schedule: weekly
-  skip: []
+  skip: [no-commit-to-branch]
   submodules: false
