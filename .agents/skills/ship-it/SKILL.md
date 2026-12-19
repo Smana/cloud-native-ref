@@ -73,7 +73,8 @@ Match effort to blast radius, not to diff size:
 
 Host mapping: `/code-review <effort>` in Claude Code. Elsewhere, dispatch a reviewer with
 **crafted context** — the diff, the requirements, the base and head SHAs — never the session
-history. The reviewer should evaluate the work product, not your reasoning about it.
+history. The reviewer should evaluate the work product, not your reasoning about it. Give it
+[`REVIEW.md`](../../../REVIEW.md) as the rubric.
 
 ## 7. Act on findings
 

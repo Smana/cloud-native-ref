@@ -40,10 +40,13 @@ To change an AI manifest: PR to ai-native-ref, release, then bump the pin here.
 `EnterWorktree` tool, never `git checkout -b` in place — worktrees branch from `origin/main`, so a
 concurrent session on another branch cannot leak its commits into yours. That is not theoretical:
 on 2026-08-18 two commits were merged under the wrong PR exactly this way (#1765 / #1766).
+The `no-commit-to-branch` pre-commit hook refuses a commit on `main` in every harness.
 
 **Rebase onto `origin/main` before every review, push and PR.** Fetch first — a comparison against
 a stale local `origin/main` reports "up to date" on a branch that is not. The `sync-branch` skill
 does this; `ship-it` runs it as stage 1.
+
+**Review against [`REVIEW.md`](REVIEW.md)**, from a reviewer that did not write the change.
 
 **Never claim done without fresh evidence.** No "done / fixed / passing / ready" without a command
 run in the same response, with its output cited as numbers or an exit code. The claim-to-command
@@ -102,6 +105,9 @@ versions are pinned in `opentofu/config.tm.hcl`.
 
 `opentofu/AGENTS.md` has the stack list, the seven `TM_*` environment gates and the two-stage
 bootstrap. Read it before running anything destructive.
+
+Destroys (`tofu destroy`, `terramate … destroy`), cloud deletes and namespace deletes are denied
+to Claude Code in `.claude/settings.json`: the owner runs them.
 
 ## Validating
 
