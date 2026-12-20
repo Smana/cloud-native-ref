@@ -38,7 +38,7 @@ variable "cluster_name" {
 variable "kubernetes_version" {
   description = "GKE control plane version. 'latest' tracks the channel default"
   type        = string
-  default     = "latest"
+  default     = "1.37"
 }
 
 variable "release_channel" {
