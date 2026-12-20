@@ -13,7 +13,7 @@ spec:
   # scripts/ci/ai-overlay.sh reads this pin: CI renders exactly what the cluster applies.
   ref:
     tag: "v4.1.53"
-    digest: sha256:50254c0c568cd408c4d716af4e50bb358193f34636fdc585580ece7c9646ca71
+    digest: sha256:a19609e960c938c1fd6a7b4b9b7870d72e27306f73b9925c896f8c9bf0878639
   verify:
     provider: cosign
     # One entry: Flux's cosign keyless refuses several ("multiple identities are not supported
