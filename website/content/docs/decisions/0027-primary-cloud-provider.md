@@ -3,7 +3,7 @@ title: One primary cloud hosts the cross-cloud singletons — AWS by default, GC
 linkTitle: 0027 · Primary cloud
 weight: 270
 description: Some services cannot sensibly exist twice — one public DNS zone, one identity directory, one federation trust. Naming a primary cloud — AWS by default — gives those a defined home, and gives a GCP-only platform a defined way to take it over.
-lastVerified: 2026-10-17
+lastVerified: 2026-12-20
 ---
 
 **Status**: Accepted
@@ -11,13 +11,13 @@ lastVerified: 2026-10-17
 **Deciders**: Platform Team
 
 {{< callout type="info" >}}
-**GCP is the primary cloud today.** `aws-0` is torn down, so the GCP-only case
-below applies: `primary_cloud = "gcp"` in `opentofu/config.tm.hcl`, and `gcp-0`
-hosts ZITADEL, restored from the newest seed generation named in
-`security/gcp-0/zitadel/kustomization.yaml`. Moving the singletons between clouds
-is a [migration]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}),
-not a toggle. The decision is unchanged; the title used to read "AWS is the
-primary cloud", which described the default rather than the rule.
+**AWS is the primary cloud again since 2026-12-20.** `aws-0` is bootstrapped
+for Agent Substrate live verification: `primary_cloud = "aws"` in
+`opentofu/config.tm.hcl`, and `aws-0` hosts ZITADEL, restored from the
+`zitadel-pre-destroy` alias, while `clusters/gcp-0/security/zitadel.yaml` is
+suspended. Moving the singletons between clouds is a
+[migration]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}),
+not a toggle. The decision itself is unchanged.
 {{< /callout >}}
 
 ---

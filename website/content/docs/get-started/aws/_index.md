@@ -2,7 +2,7 @@
 title: AWS
 weight: 20
 description: Deploy the platform on AWS — three sequential stages, about thirty minutes.
-lastVerified: 2026-12-18
+lastVerified: 2026-12-20
 ---
 
 AWS is one of two implemented cloud lanes — see
@@ -13,16 +13,16 @@ what each one runs. Every stage below is an OpenTofu stack orchestrated by
 (`after` in its `stack.tm.hcl`), so Terramate always applies them in the right
 order even when you run one command that spans several stages.
 
-{{< callout type="warning" >}}
-**`aws-0` is torn down, and the committed configuration is GCP-primary.**
-`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`, so `gcp-0` hosts ZITADEL
-and `clusters/aws-0/security/zitadel.yaml` is suspended; ADR-0027 does not
-support an AWS cluster beside a GCP primary. Rebuilding `aws-0` means moving the
-identity provider back first —
+{{< callout type="info" >}}
+**The committed configuration is AWS-primary.**
+`primary_cloud = "aws"` in `opentofu/config.tm.hcl`, so `aws-0` hosts ZITADEL
+(restored from the `zitadel-pre-destroy` alias) and
+`clusters/gcp-0/security/zitadel.yaml` is suspended. Moving the identity
+provider to another cloud is a migration —
 [Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
-[Maku](https://maku.build)'s factory is fenced to `gcp-0` (`factory: gcp-0` in
-`.github/agent-factory.yaml`), so a rebuilt `aws-0` takes no agent work until
-that fence moves too.
+[Maku](https://maku.build)'s factory remains fenced to `gcp-0` (`factory: gcp-0`
+in `.github/agent-factory.yaml`), so `aws-0` takes no agent work until that
+fence moves too.
 {{< /callout >}}
 
 ## Configure before deploying
