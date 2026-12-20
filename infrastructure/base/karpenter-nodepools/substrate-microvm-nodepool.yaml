@@ -1,0 +1,46 @@
+# Scale-to-zero bare-metal pool for Substrate Firecracker microVM sandboxes.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: substrate-microvm
+spec:
+  template:
+    metadata:
+      labels:
+        maku.ogenki.io/pool: internal-microvm
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: substrate-microvm
+      taints:
+        - key: maku.ogenki.io/substrate-microvm
+          value: "true"
+          effect: NoSchedule
+      startupTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 24h
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["c6i.metal", "c7i.metal-24xl", "m6i.metal", "c5.metal"]
+        - key: maku.ogenki.io/pool
+          operator: In
+          values: ["internal-microvm"]
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 5m
+  limits:
+    cpu: "128"
+    memory: 256Gi
