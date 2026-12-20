@@ -32,7 +32,7 @@ variable "name" {
 
 variable "kubernetes_version" {
   description = "k8s cluster version"
-  default     = "1.36"
+  default     = "1.37"
   type        = string
 
   validation {

@@ -53,10 +53,9 @@ globals {
   #
   # Enforced by ./scripts/ci/validate-idp-topology.sh.
   #
-  # "gcp" again since 2026-11-25 (also 2026-10-17 and 2026-11-11): aws-0 is torn down and gcp-0 runs alone, restoring
-  # its own directory from the zitadel-20261127-609288c0 seed (ADR-0027: a GCP-only
-  # platform makes GCP primary).
-  primary_cloud = "gcp"
+  # "aws" again since 2026-12-20: aws-0 is bootstrapped for Agent Substrate live
+  # verification and hosts ZITADEL (restored from zitadel-pre-destroy).
+  primary_cloud = "aws"
 
   # Whether the GCP lane hosts the identity provider, derived once rather than
   # compared at each call site. Five sites need it -- deploy, preview, destroy
@@ -104,11 +103,11 @@ globals {
   # custom manager in .github/renovate.json: the flux, helm-values and
   # kubernetes managers ignore opentofu/, so these were only ever bumped by hand.
   # renovate: datasource=helm depName=cilium registryUrl=https://helm.cilium.io
-  cilium_version = "1.20.5"
+  cilium_version = "1.20.6"
   # renovate: datasource=docker depName=ghcr.io/controlplaneio-fluxcd/charts/flux-operator
-  flux_operator_version = "0.64.0"
+  flux_operator_version = "0.65.0"
   # renovate: datasource=docker depName=ghcr.io/controlplaneio-fluxcd/charts/flux-instance
-  flux_instance_version = "0.64.0"
+  flux_instance_version = "0.65.0"
 
   # Gateway API release. Shared for the same reason as cilium_version: Cilium is
   # the GatewayClass implementation, so the CRD set cannot move independently of

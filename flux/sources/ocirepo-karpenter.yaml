@@ -7,7 +7,7 @@ spec:
   interval: 10m
   url: oci://public.ecr.aws/karpenter/karpenter
   ref:
-    semver: "1.15.3"
+    semver: "1.15.5"
   verify:
     provider: cosign
     matchOIDCIdentity:

@@ -1,0 +1,35 @@
+# AL2023 on bare-metal instances: Substrate Firecracker microVMs require
+# host /dev/kvm, which Bottlerocket does not expose.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: substrate-microvm
+spec:
+  amiSelectorTerms:
+    # Check before bumping Kubernetes version:
+    #   aws ssm get-parameter --name /aws/service/eks/optimized-ami/<k8s>/amazon-linux-2023/x86_64/standard/recommended/release_version
+    - alias: al2023@v20261216
+  role: Karpenter-${cluster_name}
+  kubelet:
+    maxPods: 110
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    # One hop prevents pods from reaching IMDS.
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeType: gp3
+        volumeSize: 100Gi
+        encrypted: true
+        deleteOnTermination: true
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${environment}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${cluster_name}
+  tags:
+    karpenter.sh/discovery: ${cluster_name}

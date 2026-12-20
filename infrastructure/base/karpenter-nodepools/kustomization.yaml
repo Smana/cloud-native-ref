@@ -7,5 +7,7 @@ resources:
   - default-ec2nc.yaml
   - io-nodepool.yaml
   - io-ec2nc.yaml
+  - substrate-microvm-nodepool.yaml
+  - substrate-microvm-ec2nc.yaml
   # GPU NodePool (gpu-l4-*.yaml) lives in karpenter-nodepools-gpu/ and is
   # gated by the LLM umbrella Kustomization (see clusters/aws-0/llm-platform.yaml).

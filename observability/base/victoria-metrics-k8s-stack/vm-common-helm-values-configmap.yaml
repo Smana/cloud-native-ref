@@ -611,7 +611,7 @@ data:
         # so the version half becomes a bogus plugin id on a fail-hard preinstall
         # path and the real plugin installs UNPINNED. Use "<id>@<version>".
         # renovate: datasource=github-releases depName=VictoriaMetrics/victoriametrics-datasource extractVersion=^v(?<version>.+)$
-        - "victoriametrics-metrics-datasource@1.0.1"
+        - "victoriametrics-metrics-datasource@1.0.3"
         # These pins are tracked from GITHUB RELEASES but installed from the
         # GRAFANA.COM CATALOG, and the two publish independently -- a tag can
         # exist on GitHub days before (or without ever) reaching the catalog.
@@ -627,7 +627,7 @@ data:
         # Before accepting a bump here, check the version is actually published:
         #   curl -s https://grafana.com/api/plugins/<plugin-id>/versions | jq -r '.items[].version'
         # renovate: datasource=github-releases depName=VictoriaMetrics/victorialogs-datasource extractVersion=^v(?<version>.+)$
-        - "victoriametrics-logs-datasource@0.34.0"
+        - "victoriametrics-logs-datasource@0.36.1"
         - "marcusolsson-dynamictext-panel"
       "grafana.ini":
         feature_toggles:
