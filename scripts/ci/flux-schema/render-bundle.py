@@ -958,7 +958,7 @@ def render_once(inputs, run):
         return result
 
 
-def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects, proof=None):
+def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects, proof=None, reads=None):
     """`stem` is the bundle filename fragment identifying WHICH rendering this
     is — `<overlay-slug>` for a chart reached through an overlay, or `direct`
     for a HelmRelease no overlay covers. It exists because one release name can
@@ -972,7 +972,8 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects, pro
     patched per cluster resolves per cluster, exactly like the HelmRelease
     beside it.
 
-    `proof` is the proof module in main_proof, where doc is already substituted."""
+    `proof` is the proof module in main_proof, where doc is already substituted, and
+    `reads` gets, by id(doc), why the chart may deploy something else on a cluster."""
     meta, spec = doc["metadata"], doc["spec"]
     namespace = effective_namespace(doc, namespace)
     # One derivation, used for both the values fed in and the manifests that come
@@ -1078,6 +1079,7 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects, pro
                     time.sleep(delay)
 
         if proof:
+            reads[id(doc)] = proof.why_reads_cluster(tgz, values_text)
             release, target = flux_release(spec, meta["name"], namespace)
             where = ["--repo", url] if "--repo" in cmd else []
             where += ["--version", version] if "--version" in cmd else []
@@ -1176,22 +1178,25 @@ def main_proof(outdir):
             meta = doc["metadata"]
             sources[(doc["kind"], meta.get("name"), meta.get("namespace", "flux-system"))] = dict(
                 doc.get("spec") or {}, _kind=doc["kind"])
+    reads = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        futures = []
-        for doc, stem, objects in releases:
-            namespace = effective_namespace(doc, None)
-            why = proof.why_not_rendered(
-                doc, known, objects, (namespace, doc["metadata"]["name"]) in CHART_RENDER_OVERRIDES)
-            if why:
-                print(f"not listed as rendered: {namespace}/{doc['metadata']['name']} [{stem}]: {why}", file=sys.stderr)
-            tasks.append((doc, why))
-            futures.append(pool.submit(render_helmrelease, doc, sources, outdir, None, stem, objects, proof))
+        futures = [pool.submit(render_helmrelease, doc, sources, outdir, None, stem, objects, proof, reads)
+                   for doc, stem, objects in releases]
         errors += [error for error in (future.result() for future in futures) if error]
+    for doc, stem, objects in releases:
+        namespace = effective_namespace(doc, None)
+        why = proof.why_not_rendered(
+            doc, known, objects, (namespace, doc["metadata"]["name"]) in CHART_RENDER_OVERRIDES) or reads.get(id(doc))
+        if why:
+            print(f"not listed as rendered: {namespace}/{doc['metadata']['name']} [{stem}]: {why}", file=sys.stderr)
+        tasks.append((doc, why))
 
-    for path in sorted(outdir.glob("chart-*.yaml")):  # a release that a chart creates is not rendered
+    # A release that a chart creates is not rendered, and a Flux Kustomization it creates may patch others.
+    created = re.compile(r"^\s*kind:\s*[\"']?(?:HelmRelease|Kustomization)\b", re.M)
+    for path in sorted(outdir.glob("chart-*.yaml")):
         text = path.read_text(encoding="utf-8")
-        if "HelmRelease" in text:
-            applied += [doc for doc in unwrap_lists(load_docs_text(text)) if doc.get("kind") == "HelmRelease"]
+        if created.search(text):
+            applied += [doc for doc in unwrap_lists(load_docs_text(text)) if doc.get("kind") in ("HelmRelease", "Kustomization")]
     proof.copy_sources(files, outdir)
     proof.list_rendered(outdir, tasks, applied)
     print(f"RENDER (proof): overlays={len(overlays)} charts={len(tasks)} "

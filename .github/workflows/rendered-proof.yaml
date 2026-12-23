@@ -7,8 +7,11 @@
 # group: Maku wants every run on a commit green, and a cancelled one is not.
 #
 # Not seen, and not refused:
-#  - what a chart takes from the cluster: what its `lookup` finds, an API or a Kubernetes version
-#    other than those in scripts/ci/flux-schema/proof.py;
+#  - an API or a Kubernetes version in scripts/ci/flux-schema/proof.py that a cluster does not have. A
+#    chart that reads anything else from the cluster (`lookup`, .Release.Revision, an API not listed
+#    there, the text of the version) is unseen;
+#  - a chart that asks the DNS (`getHostByName`), or that hides from a search of its text what it reads
+#    from the cluster: a `lookup` put together from pieces, or its root context read whole;
 #  - a chart that behaves differently for a real cluster value than for its fixture in render-bundle.py;
 #  - what Crossplane, a Flux ResourceSet or another operator makes of an object.
 name: Rendered proof
@@ -25,6 +28,8 @@ jobs:
     name: Rendered proof 🔏
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Cache nothing between runs: a commit of a pull request could store a forged chart or tool, and the
+    # proof of its next commit would use it. So no actions/cache, and mise-action's own cache is off.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -34,16 +39,11 @@ jobs:
 
       - name: Install tools
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+        with:
+          cache: false
 
       - name: Install Python dependencies
-        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
-
-      - name: Cache Helm chart downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/helm
-          key: helm-${{ hashFiles('**/*helmrelease*.yaml', 'flux/sources/**') }}
-          restore-keys: helm-
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.3
 
       # The head's renderer renders both sides: with the base's own, a change of the renderer would
       # read as a change of the manifests. One after the other, so that they share RENDER_ONCE_DIR.

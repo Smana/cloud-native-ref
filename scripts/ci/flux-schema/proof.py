@@ -6,11 +6,13 @@ here that does not recognise something leaves the release out: its next change i
 a maintainer decides. A release left out is still rendered and compared.
 """
 import collections
+import io
 import os
 import pathlib
 import re
 import shutil
 import sys
+import tarfile
 
 import yaml
 
@@ -30,6 +32,39 @@ API_VERSIONS = ("monitoring.coreos.com/v1", "monitoring.coreos.com/v1/ServiceMon
 # gcp-0's own variables that render-bundle.py has no fixture for, as opentofu/gcp/workforce-identity
 # sets them: without one, a release that uses it is left out.
 FIXTURES = {"zitadel_project_id": "388252679236747629", "workforce_pool_id": "ogenki-zitadel"}
+
+# The rules below and cluster_reads are those of Maku's render.py (examples/proofs/rendered), but for one.
+# What else a chart may ask for, because helm and the cluster give the same answer.
+# helm says yes to every built-in <group>/<version> it knows, removed ones such as policy/v1beta1
+# included, and no to every <group>/<version>/<Kind>. So SERVED holds what every supported cluster has...
+SERVED = {
+    "v1", "admissionregistration.k8s.io/v1", "apiextensions.k8s.io/v1", "apps/v1", "autoscaling/v1", "autoscaling/v2",
+    "batch/v1", "networking.k8s.io/v1", "policy/v1", "rbac.authorization.k8s.io/v1", "storage.k8s.io/v1"}
+# ...and ABSENT what neither has.
+ABSENT = {
+    "security.openshift.io/v1", "route.openshift.io/v1", "route.openshift.io/v1/Route", "policy/v1beta1/PodSecurityPolicy",
+    "extensions/v1beta1/Ingress", "networking.k8s.io/v1beta1/Ingress"}
+# A template action, with quoted text that may hold "}}", or a comment.
+ACTION = re.compile(r"""\{\{(?:-\s)?\s*(?P<comment>/\*.*?\*/)\s*-?\}\}
+    |\{\{(?:"(?:\\.|[^"\\])*"|`[^`]*`|'(?:\\.|[^'\\])*'|[^}"`']|\}(?!\}))*\}\}""", re.S | re.X)
+HAS_API = re.compile(r"""\bAPIVersions\.Has\s+(?:"([^"\\]*)"|`([^`]*)`)|\bhas\s+"([^"\\]*)"\s+[$\w.]*\.APIVersions\b(?!\.)""")
+ANY_FIELD = r"\b(?:to\w*(?:Json|Yaml|Toml|String)|print\w*|range|index|get|dig|pluck|pick|omit|values)"
+WHOLE = (r"""ANY\s+(?:"[^"]*"\s+|\$\w+(?:\s*,\s*\$\w+)?\s*:?=\s*)*\(?[$\w.]*\.(?:Release|Capabilities)\b(?!\.)"""
+         r"""|\.(?:Release|Capabilities)\s*\)?\s*\|\s*ANY""")
+VALUES = "values"  # where cluster_reads finds a release's own values: it names nothing they hold
+READS = {
+    "lookup": re.compile(r"\blookup\b"),
+    ".Release.Revision": re.compile(r"\bRevision\b"),
+    "the text of the Kubernetes version": re.compile(  # a provider's name in it, then any test but a comparison
+        r"""(?:[-+]\(?|\b(?:contains|regex\w+|has(?:Pre|Suf)fix)\s+["`][^"`]*)(?:eks|gke|aks|k3s|rke)"""
+        r"|\A(?!.*\bsemverCompare\b).*\bGitVersion\b|\A(?=.*\bKubeVersion\b).*"
+        r"(?:\b(?:contains|regex\w+|has(?:Pre|Suf)fix|split\w*|trim\w*)\b|\.(?:Prerelease|Metadata)\b)", re.S),
+    # Both clouds put a suffix on theirs, and ">=1.30" refuses 1.37.2-eks-3abcdef: KUBE_VERSION has none.
+    "a Kubernetes version range without -0": re.compile(
+        r"""\A(?=.*kubeversion).*\bsemverCompare\s+["`][^"`-]*["`]""", re.S | re.I),
+    "the version of helm": re.compile(r"\bHelmVersion\b"),
+    ".Release or .Capabilities as a whole": re.compile(WHOLE.replace("ANY", ANY_FIELD)),
+}
 
 EXACT = re.compile(r"v?\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?")
 # The keys of a HelmRelease that are applied here, or that change nothing it deploys.
@@ -155,6 +190,44 @@ def why_not_rendered(doc, sources, value_objects, overridden):
         if key not in CHART_KEYS:
             return f"spec.chart.spec.{key}"
     return sources.why_not(mapping(chart.get("sourceRef")), namespace, chart.get("version"))
+
+
+def texts(data):
+    """(path, text) for every file of a chart's archive, and of the archives in it."""
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        for entry in archive:
+            if entry.isfile():
+                body = archive.extractfile(entry).read()
+                if entry.name.endswith(".tgz"):
+                    yield from texts(body)
+                else:
+                    yield entry.name, body.decode("utf-8", "replace")
+
+
+def cluster_reads(files):
+    """What the template actions of these (path, text) take from the cluster and the render cannot know."""
+    reads = set()
+    for path, body in files:
+        body = ACTION.sub(lambda match: "" if match["comment"] else match[0], body)
+        if "/templates/" in path and "{{" in ACTION.sub("", body):
+            reads.add("a template that cannot be read")
+        # Both readings of where an action ends: outside templates, a quote may be an apostrophe.
+        for action in {match[0] for match in ACTION.finditer(body)} | set(re.findall(r"\{\{.*?\}\}", body, re.S)):
+            reads.update(what for what, pattern in READS.items() if pattern.search(action))
+            for api in map("".join, HAS_API.findall(action)):
+                if api not in SERVED | ABSENT | set(API_VERSIONS):
+                    reads.add("an API that is not written out" if path == VALUES else f"the API {api}")
+            if re.search(r"\bAPIVersions\b", HAS_API.sub("", action)):
+                reads.add("an API that is not written out")
+    return sorted(reads)
+
+
+def why_reads_cluster(tgz, values):
+    """Why the chart in the archive tgz, rendered with values, may deploy something else on a cluster, or None."""
+    if not tgz:
+        return "its chart is not an archive that can be searched for what it reads from the cluster"
+    reads = cluster_reads([*texts(pathlib.Path(tgz).read_bytes()), (VALUES, values)])
+    return f"what its chart deploys depends on the cluster: {', '.join(reads)}" if reads else None
 
 
 def kustomization_effects(docs):

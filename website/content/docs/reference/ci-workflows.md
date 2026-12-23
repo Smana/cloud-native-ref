@@ -322,16 +322,17 @@ flowchart LR
   json --> unseen["unseen: what the render does not show"]
 ```
 
-It uses the renderer of `render-diff`, with four differences:
+It uses the renderer of `render-diff`, with five differences:
 
 - **A failed render fails the job.** `render-diff` only warns.
 - **A release is listed as rendered only when its render is known to be what Flux deploys.**
   `scripts/ci/flux-schema/proof.py` holds the rules: values from a Secret, a version range, a chart
-  from a `GitRepository` or a variable without a fixture leave it out. Its next change is then
-  `unseen`, and the job's log says why.
+  from a `GitRepository`, a variable without a fixture or a chart that reads the cluster, such as with
+  `lookup`, leave it out. Its next change is then `unseen`, and the job's log says why.
 - **Flux variables are substituted before Helm runs**, for the clusters' Kubernetes version, as an
   upgrade and as an install.
 - **A changed file that the render did not read is `unseen`.**
+- **It caches nothing between runs**, so that a commit cannot forge what the next one's proof reads.
 
 Reproduce one side: `RENDER_ONCE_DIR=$(mktemp -d) python3 scripts/ci/flux-schema/render-bundle.py <empty directory>`.
 

@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 
+import yaml
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 RENDER = ROOT / "scripts/ci/flux-schema/render-bundle.py"
@@ -166,6 +168,54 @@ chart("2.1.0", **WITH_CRD)
 r = Report({}, {FILE: release("2.1.0")})
 check("a CRD of the crds/ folder", r.ok and r.names("things.example.test"), r)
 
+OVERLAY = "infrastructure/{}/release.yaml"
+CLOUD = "  values: {cloud: '${cloud}'}\n"
+
+
+def moves(what, old, new, base, head):
+    """old and new gate one object in two versions of the chart: base and head hold both sides' files."""
+    a, b = (f"2.2.{len(MOVES)}", f"2.3.{len(MOVES)}")
+    MOVES.append(what)
+    chart(a, **{"new.yaml": GATED.format(old)})
+    chart(b, **{"new.yaml": GATED.format(new)})
+    r = Report(base(a), head(b))
+    check(f"an object that moves: {what}", r.ok and [c["op"] for c in r.changes if "/added" in c["object"]] == ["removed", "added"], r)
+
+
+MOVES = []
+gcp_overlay = {"infrastructure/gcp-0/kustomization.yaml": kustomization("release.yaml")}
+OTHER = "infrastructure/aws-0/other.yaml"
+moves("from an install to an upgrade", ".Release.IsInstall", ".Release.IsUpgrade",
+      lambda v: {FILE: release(v)}, lambda v: {FILE: release(v)})
+for a, b in (("aws", "gcp"), ("gcp", "aws")):
+    sides = lambda v: {**gcp_overlay, FILE: release(v, extra=CLOUD), OVERLAY.format("gcp-0"): release(v, extra=CLOUD)}  # noqa: E731
+    moves(f"from {a}-0 to {b}-0", f'eq .Values.cloud "{a}"', f'eq .Values.cloud "{b}"', sides, sides)
+sides = lambda v: {FILE: release(v), OTHER: release(v, name="other")}  # noqa: E731
+moves("from one release of the chart to another", 'eq .Release.Name "demo"', 'eq .Release.Name "other"', sides, sides)
+
+print("a chart that reads the cluster is unseen:")
+READS = '# {{ lookup "v1" "Secret" "a" "b" }}\n'
+for index, (what, files) in enumerate({
+        "lookup": {"new.yaml": READS},
+        "lookup in a subchart": {"../charts/sub/Chart.yaml": "apiVersion: v2\nname: sub\nversion: 1.0.0\n",
+                                 "../charts/sub/templates/a.yaml": READS},
+        "an API nobody declared": {"new.yaml": GATED.format('.Capabilities.APIVersions.Has "a.io/v1"')},
+        "a removed built-in, which helm says is there": {"new.yaml": GATED.format('not (.Capabilities.APIVersions.Has "policy/v1beta1")')},
+        "a kind, which helm says is not": {"new.yaml": GATED.format('.Capabilities.APIVersions.Has "batch/v1/CronJob"')},
+        "the provider": {"new.yaml": GATED.format('contains "eks" .Capabilities.KubeVersion.GitVersion')},
+}.items()):
+    chart(f"2.4.{index}", **files)
+    for side, r in (("head", Report({}, {FILE: release(f"2.4.{index}")})), ("base", Report({FILE: release(f"2.4.{index}")}, {FILE: release()}))):
+        check(f"{what}, on the {side}", r.ok and UNSEEN in r.unseen and "depends on the cluster" in r.log, r)
+r = Report({}, {FILE: release("1.1.0", extra="""  values: {tpl: '{{ lookup "v1" "Secret" "a" "b" }}'}\n""")})
+check("lookup in the release's own values", r.ok and UNSEEN in r.unseen, r)
+FK_IN_CHART = ("apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata: {name: k, namespace: flux-system}\n"
+               "spec: {path: ./infrastructure/aws-0, sourceRef: {kind: GitRepository, name: x}, patches: [{patch: x}]}\n")
+for index in range(2):
+    chart(f"2.5.{index}", **{"flux.yaml": FK_IN_CHART})
+r = Report({FILE: release("2.5.0")}, {FILE: release("2.5.1")})
+check("unseen: a Flux Kustomization that a chart creates may patch every release", r.ok and UNSEEN in r.unseen, r)
+
 print("a chart that cannot be read proves nothing:")
 chart("3.0.0", **{"new.yaml": '{{ fail "no" }}\n'})
 r = Report({}, {FILE: release("3.0.0")})
@@ -236,6 +286,11 @@ r = Report({"infrastructure/gcp-0/kustomization.yaml": kustomization("r.yaml"), 
             "infrastructure/gcp-0/r.yaml": release(extra=FROM.format("Secret", "")), FILE: release("1.1.0")})
 check("unseen: one release name left out on one cluster only", r.ok and UNSEEN in r.unseen, r)
 
+mirrored = {"infrastructure/gcp-0/kustomization.yaml": kustomization("release.yaml")}
+r = Report({**mirrored, FILE: release(extra=FROM.format("Secret", "")), OVERLAY.format("gcp-0"): release()},
+           {**mirrored, FILE: release(extra=FROM.format("Secret", "")), OVERLAY.format("gcp-0"): release("1.1.0")})
+check("unseen: the same with gcp-0 seen and aws-0 left out", r.ok and UNSEEN in r.unseen, r)
+
 print("files:")
 listed = {"infrastructure/aws-0/kustomization.yaml": kustomization("release.yaml")}
 variant = "infrastructure/aws-0/variant.yaml"
@@ -276,6 +331,36 @@ def flux(name, **spec):
             "spec": {"chartRef": {"kind": "OCIRepository", "name": "c"}, **spec}}
 
 
+def reads(template, path="demo/templates/a.yaml"):
+    return proof.cluster_reads([(path, template)])
+
+
+KUBE = ".Capabilities.KubeVersion"
+TEXT = "the text of the Kubernetes version"
+for template, want in (
+        ('{{ if not (lookup "v1" "Secret" "a" "b") }}', "lookup"),
+        ("{{ with .Release }}{{ .Revision }}{{ end }}", ".Release.Revision"),
+        ("{{ .Capabilities | toString }}", ".Release or .Capabilities as a whole"),
+        ("{{ .Capabilities.APIVersions.Has .Values.api }}", "an API that is not written out"),
+        ("{{ .Capabilities.APIVersions.Has `a.io/v1` }}", "the API a.io/v1"),
+        ('{{ has "a.io/v1" .Capabilities.APIVersions }}', "the API a.io/v1"),
+        (f'{{{{ regexMatch "-(eks|gke)" {KUBE}.Version }}}}', TEXT),
+        (f'{{{{ hasSuffix "x" {KUBE}.Version }}}}', TEXT),
+        (f"{{{{ (semver {KUBE}.Version).Prerelease }}}}", TEXT),
+        (f"{{{{ $v := {KUBE}.GitVersion }}}}", TEXT),
+        (f'{{{{ $v := {KUBE}.Version }}}}{{{{ contains "gke" $v }}}}', TEXT),
+        (f'{{{{ semverCompare ">=1.30" {KUBE}.Version }}}}', "a Kubernetes version range without -0"),
+        ('{{ semverCompare ">=1.30" (include "x.kubeVersion" .) }}', "a Kubernetes version range without -0"),
+        ("{{ .Capabilities.HelmVersion.Version }}", "the version of helm"),
+        ("{{ lookup", "a template that cannot be read"),
+        (f'{{{{ semverCompare ">=1.30-0" {KUBE}.GitVersion }}}}', None),
+        ('{{ .Capabilities.APIVersions.Has "policy/v1" }}{{ .Capabilities.APIVersions.Has "security.openshift.io/v1" }}', None),
+        ('{{ has "monitoring.coreos.com/v1/ServiceMonitor" .Capabilities.APIVersions }}', None),
+        ("{{/* lookup, .Release.Revision */}}\nlookup: {{ .Release.Name }}", None)):
+    check(f"{'read' if want is None else want}: {template}", reads(template) == ([want] if want else []), reads(template))
+check("no name of an API in the values reaches the log",
+      reads('{{ .Capabilities.APIVersions.Has "hunter2/v1" }}', getattr(proof, "VALUES", "")) == ["an API that is not written out"])
+
 for what, docs, seen in (
         ("a digest", [oci({"digest": "sha256:ab", "tag": "x"})], True),
         ("an exact tag", [oci({"tag": "1.0.0"})], True),
@@ -307,6 +392,12 @@ for what, more, listed_names in (
 out = pathlib.Path(tempfile.mkdtemp(dir=TMP))
 proof.list_rendered(out, [(a, None), (b, "left out")], [a, b])
 check("a source shared with a release left out lists neither", (out / "rendered.txt").read_text() == "")
+
+print("the workflow:")
+steps = yaml.safe_load((ROOT / ".github/workflows/rendered-proof.yaml").read_text())["jobs"]["proof"]["steps"]
+check("nothing is cached between two runs", not any("actions/cache" in s.get("uses", "") for s in steps)
+      and all(s.get("with", {}).get("cache") is False for s in steps if "mise-action" in s.get("uses", "")))
+check("pyyaml is pinned", any("pyyaml==6.0.3" in s.get("run", "") for s in steps))
 
 print("the renderer itself:")
 versions = {re.search(r'variable "(?:kubernetes_version|cluster_version|min_master_version)".*?default\s*=\s*"([\d.]+)"', f.read_text(), re.S)

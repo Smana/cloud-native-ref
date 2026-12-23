@@ -19,6 +19,8 @@ These values change at every render, so they are blanked on both sides and never
   - the caBundle of a webhook configuration, an APIService or a CRD's conversion webhook;
   - a metadata.annotations entry starting with checksum/ (what it sums is compared itself);
   - a render timestamp, 2026-12-23-10-20-30, in metadata.name.
+An object that another file holds on the other side is removed and added: the file says which release,
+cluster or kind of render it belongs to.
 Any other random value is a change, and Maku's gate then asks a maintainer. So render a chart whose
 inputs did not move once, and give both sides that output: render.py does.
 
@@ -190,9 +192,10 @@ def files(base):
 
 def load(directory):
     """The objects of a directory by identity, each a list in load order: two layers may render one
-    object. What is not an object is there too, per file, under file_id and as one string."""
+    object. What is not an object is there too, per file, under file_id and as one string. Then, by
+    identity again, the file of each object in the list."""
     base = pathlib.Path(directory)
-    objects, found = {}, False
+    objects, places, found = {}, {}, False
     for path in sorted(files(base)):
         relative = path.relative_to(base).as_posix()
         if relative == "rendered.txt":
@@ -213,6 +216,7 @@ def load(directory):
                     if key.startswith(file_id("")):
                         raise Unproven("an object reads as a file")
                     objects.setdefault(key, []).append(doc)
+                    places.setdefault(key, []).append(relative)
                     found = True
                 else:
                     whole.append(text(doc))
@@ -223,7 +227,7 @@ def load(directory):
             raise Unproven(f"{path}: {type(err).__name__}") from None
     if not found:
         raise Unproven(f"{directory}: no manifest was rendered")
-    return objects
+    return objects, places
 
 
 def rendered(directory):
@@ -269,12 +273,16 @@ def allowable(doc, path):
             and path in ("spec.ref.tag", "spec.ref.digest"))
 
 
-def compare(base, head):
-    """The changes between two loaded sides, in order."""
+def compare(base, head, places):
+    """The changes between two loaded sides, in order. places holds the files of each side's objects."""
     for key in sorted(set(base) | set(head)):
         old, new = base.get(key, []), head.get(key, [])
         if len(old) != len(new):
             yield {"object": key, "op": "added" if len(new) > len(old) else "removed"}
+            continue
+        if places[0].get(key) != places[1].get(key):  # as many, but not in the same files
+            yield {"object": key, "op": "removed"}
+            yield {"object": key, "op": "added"}
             continue
         seen = set()
         for a, b in zip(old, new):
@@ -334,8 +342,8 @@ def dump(report):
 def proof(base_dir, head_dir, base_sha, head_sha, changed=()):
     """The report. changed are the paths the pull request changes, to find those neither side holds."""
     try:
-        base, head = load(base_dir), load(head_dir)
-        changes = list(compare(base, head))
+        (base, base_places), (head, head_places) = load(base_dir), load(head_dir)
+        changes = list(compare(base, head, (base_places, head_places)))
         hidden = unseen(changes, base, head, rendered(base_dir) & rendered(head_dir))
         hidden += [file_id(p) for p in changed if not (covered(base_dir, p) or covered(head_dir, p))]
         if len(hidden) > MAX_UNSEEN:  # past it Maku reads no report, and nobody sees why
