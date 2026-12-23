@@ -1,0 +1,78 @@
+# Rendered proof 🔏: what a pull request changes once its manifests are rendered, as proof.json in the
+# artifact maku-proof. Maku reads it and may merge a dependency update alone when only versions
+# changed, so this job fails where "Rendered manifest diff 📝" warns: half a render proves nothing.
+# https://maku.build/docs/use/automation/rendered-proof/
+#
+# It is its own workflow so that a red here stays out of ci.yaml's conclusion. It has no concurrency
+# group: Maku wants every run on a commit green, and a cancelled one is not.
+#
+# Not seen, and not refused:
+#  - what a chart takes from the cluster: what its `lookup` finds, an API or a Kubernetes version
+#    other than those in scripts/ci/flux-schema/proof.py;
+#  - a chart that behaves differently for a real cluster value than for its fixture in render-bundle.py;
+#  - what Crossplane, a Flux ResourceSet or another operator makes of an object.
+name: Rendered proof
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: Rendered proof 🔏
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install tools
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
+
+      - name: Cache Helm chart downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/helm
+          key: helm-${{ hashFiles('**/*helmrelease*.yaml', 'flux/sources/**') }}
+          restore-keys: helm-
+
+      # The head's renderer renders both sides: with the base's own, a change of the renderer would
+      # read as a change of the manifests. One after the other, so that they share RENDER_ONCE_DIR.
+      # --changed lists every file of the pull request: one the render did not read is unseen.
+      - name: Render both sides and compare them
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          base=$(git merge-base "origin/$BASE_REF" "$HEAD_SHA")
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" "$base"
+          git diff --name-only --no-renames -z "$base" "$HEAD_SHA" > "$RUNNER_TEMP/changed"
+          export RENDER_ONCE_DIR="$RUNNER_TEMP/once"
+          mkdir "$RENDER_ONCE_DIR"
+          render() {
+            cd "$1"
+            ./scripts/ci/ai-overlay.sh
+            python3 "$GITHUB_WORKSPACE/scripts/ci/flux-schema/render-bundle.py" "$2"
+            cd "$GITHUB_WORKSPACE"
+          }
+          render "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rendered-head"
+          render "$RUNNER_TEMP/base" "$RUNNER_TEMP/rendered-base"
+          python3 scripts/ci/rendered_proof.py "$RUNNER_TEMP/rendered-base" "$RUNNER_TEMP/rendered-head" \
+            --base "$base" --head "$HEAD_SHA" --changed "$RUNNER_TEMP/changed" --out proof.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: maku-proof
+          path: proof.json
+          if-no-files-found: error
+          retention-days: 90

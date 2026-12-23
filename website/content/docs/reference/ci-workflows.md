@@ -7,7 +7,7 @@ lastVerified: 2026-12-18
 
 CI never applies changes to a cluster. It validates, scans and publishes;
 [Flux]({{< relref "/docs/platform/gitops/_index.md" >}}) owns delivery from
-`main`. Nine workflow files live in `.github/workflows/`, and **eight checks can
+`main`. Ten workflow files live in `.github/workflows/`, and **eight checks can
 block a merge**: the six jobs of `ci.yaml` plus the two variants of the Vector
 log-parsing validation.
 
@@ -303,10 +303,37 @@ None of these is a required check.
 | `docs-check.yml` | PR touching `website/**`, `docs/architecture/**`, `mise.toml`, the ai-native-ref pin, `scripts/ci/ai-overlay.sh`, `scripts/ci/verify-doc-paths.sh`, or itself | `hugo --minify --gc --panicOnWarning`, then overlays the AI artifact and runs `./scripts/ci/verify-doc-paths.sh` (check name: *Build the documentation site* 📚) |
 | `docs.yml` | push to `main` touching `website/**`, `docs/architecture/**`, `mise.toml` or itself, or manual dispatch | same build, then publishes to GitHub Pages at `cnref.ogenki.io` |
 | `dead-links.yaml` | nightly, manual dispatch, and PRs touching Markdown | nightly: lychee over every external link in the Markdown docs, findings uploaded for Maku's dead-links probe. On a PR: every external target it adds or changes must answer 2xx (*External links* 🔗) |
+| `rendered-proof.yaml` | every PR to `main` | renders the merge base and the head, and uploads what differs as `proof.json` for Maku (*Rendered proof* 🔏, [below](#rendered-proof)) |
 | `test-contract.yaml` | PRs opened by the agents' App only | the test contract: every test an agent adds or changes fails on the base and passes at the head (*Test contract* 🧪) |
 | `openbao-restore-drill.yml` | Mondays 06:00 UTC, or manual dispatch | restores the newest OpenBao snapshot on a throwaway node and checks the GCS mirror holds the same object; separately proves the `awskms` seal works from web identity alone ([OpenBao failover]({{< relref "/docs/guides/openbao-cross-cloud-failover.md" >}})) |
 | `check-container-images.yml` | PR touching `container-images/**` or itself | builds a dynamic matrix over changed image directories with a read-only token — no registry login, no push |
 | `build-container-images.yml` | push to `main` touching `container-images/**` or itself, or manual dispatch | builds the same matrix, logs in to GHCR, pushes, Trivy → SARIF |
+
+### Rendered proof
+
+`rendered-proof.yaml` tells Maku's merge policies [whether an update changes more than
+versions](https://maku.build/docs/use/automation/rendered-proof/). It never blocks a merge here.
+
+```mermaid
+flowchart LR
+  pr["Pull request"] --> base["Render the merge base"] & head["Render the head"]
+  base & head --> cmp["rendered_proof.py"] --> json["proof.json"]
+  json --> changes["changes: objects and fields that differ"]
+  json --> unseen["unseen: what the render does not show"]
+```
+
+It uses the renderer of `render-diff`, with four differences:
+
+- **A failed render fails the job.** `render-diff` only warns.
+- **A release is listed as rendered only when its render is known to be what Flux deploys.**
+  `scripts/ci/flux-schema/proof.py` holds the rules: values from a Secret, a version range, a chart
+  from a `GitRepository` or a variable without a fixture leave it out. Its next change is then
+  `unseen`, and the job's log says why.
+- **Flux variables are substituted before Helm runs**, for the clusters' Kubernetes version, as an
+  upgrade and as an install.
+- **A changed file that the render did not read is `unseen`.**
+
+Reproduce one side: `RENDER_ONCE_DIR=$(mktemp -d) python3 scripts/ci/flux-schema/render-bundle.py <empty directory>`.
 
 ### The documentation site
 
