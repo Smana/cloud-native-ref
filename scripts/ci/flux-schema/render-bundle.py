@@ -1192,7 +1192,7 @@ def main_proof(outdir):
         tasks.append((doc, why))
 
     # A release that a chart creates is not rendered, and a Flux Kustomization it creates may patch others.
-    created = re.compile(r"^\s*kind:\s*[\"']?(?:HelmRelease|Kustomization)\b", re.M)
+    created = re.compile(r"""\bkind["']?\s*:\s*["']?(?:HelmRelease|Kustomization)\b""")
     for path in sorted(outdir.glob("chart-*.yaml")):
         text = path.read_text(encoding="utf-8")
         if created.search(text):

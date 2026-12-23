@@ -193,6 +193,20 @@ for a, b in (("aws", "gcp"), ("gcp", "aws")):
 sides = lambda v: {FILE: release(v), OTHER: release(v, name="other")}  # noqa: E731
 moves("from one release of the chart to another", 'eq .Release.Name "demo"', 'eq .Release.Name "other"', sides, sides)
 
+print("a version range answers as on the clusters, whose versions have a suffix:")
+VERSION = ".Capabilities.KubeVersion.Version"
+for index, (what, files) in enumerate({
+        "a version in a variable": {"new.yaml": f"{{{{ $v := {VERSION} }}}}\n" + GATED.format('not (semverCompare ">=1.30" $v)')},
+        "a version in a helper": {"_h.tpl": f'{{{{ define "v" }}}}{{{{ {VERSION} }}}}{{{{ end }}}}',
+                                  "new.yaml": GATED.format('not (semverCompare ">=1.30" (include "v" .))')},
+        "a range that is put together": {"new.yaml": GATED.format(f'not (semverCompare (printf ">=%s" "1.30") {VERSION})')},
+        "two ranges, one with -0": {"new.yaml": GATED.format(f'not (semverCompare ">=1.30 || <1.0-0" {VERSION})')},
+        "a hyphen range": {"new.yaml": GATED.format(f'not (semverCompare "1.30 - 1.40" {VERSION})')},
+}.items()):
+    chart(f"2.6.{index}", **files)
+    r = Report({}, {FILE: release(f"2.6.{index}")})
+    check(what, r.ok and r.names("Role/-/added"), r)
+
 print("a chart that reads the cluster is unseen:")
 READS = '# {{ lookup "v1" "Secret" "a" "b" }}\n'
 for index, (what, files) in enumerate({
@@ -215,6 +229,22 @@ for index in range(2):
     chart(f"2.5.{index}", **{"flux.yaml": FK_IN_CHART})
 r = Report({FILE: release("2.5.0")}, {FILE: release("2.5.1")})
 check("unseen: a Flux Kustomization that a chart creates may patch every release", r.ok and UNSEEN in r.unseen, r)
+
+SPEC = '{"path": "./infrastructure/aws-0", "sourceRef": {"kind": "GitRepository", "name": "x"}, "patches": [{"patch": "x"}]}'
+FLUX_META = '"metadata": {"name": "k", "namespace": "flux-system"}'
+for index, (what, text) in enumerate({
+        "JSON": f'{{"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization", {FLUX_META}, "spec": {SPEC}}}\n',
+        "a quoted kind": f'"apiVersion": kustomize.toolkit.fluxcd.io/v1\n"kind": Kustomization\n{FLUX_META}\nspec: {SPEC}\n',
+        "an item of a List": "apiVersion: v1\nkind: List\nitems:\n- kind: Kustomization\n  apiVersion: kustomize.toolkit.fluxcd.io/v1\n"
+                             f"  {FLUX_META}\n  spec: {SPEC}\n",
+        # A release of demo's own name, which nothing renders.
+        "a HelmRelease in JSON": '{"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease", '
+                                 '"metadata": {"name": "demo", "namespace": "one"}, "spec": {}}\n',
+}.items()):
+    for minor in (7, 8):
+        chart(f"2.{minor}.{index}", **{"flux.yaml": text})
+    r = Report({FILE: release(f"2.7.{index}")}, {FILE: release(f"2.8.{index}")})
+    check(f"unseen: created by a chart as {what}", r.ok and UNSEEN in r.unseen, r)
 
 print("a chart that cannot be read proves nothing:")
 chart("3.0.0", **{"new.yaml": '{{ fail "no" }}\n'})
@@ -349,8 +379,6 @@ for template, want in (
         (f"{{{{ (semver {KUBE}.Version).Prerelease }}}}", TEXT),
         (f"{{{{ $v := {KUBE}.GitVersion }}}}", TEXT),
         (f'{{{{ $v := {KUBE}.Version }}}}{{{{ contains "gke" $v }}}}', TEXT),
-        (f'{{{{ semverCompare ">=1.30" {KUBE}.Version }}}}', "a Kubernetes version range without -0"),
-        ('{{ semverCompare ">=1.30" (include "x.kubeVersion" .) }}', "a Kubernetes version range without -0"),
         ("{{ .Capabilities.HelmVersion.Version }}", "the version of helm"),
         ("{{ lookup", "a template that cannot be read"),
         (f'{{{{ semverCompare ">=1.30-0" {KUBE}.GitVersion }}}}', None),
@@ -403,7 +431,7 @@ print("the renderer itself:")
 versions = {re.search(r'variable "(?:kubernetes_version|cluster_version|min_master_version)".*?default\s*=\s*"([\d.]+)"', f.read_text(), re.S)
             for f in (ROOT / "opentofu/aws/eks/init/variables.tf", ROOT / "opentofu/gcp/gke/init/variables.tf")}
 found = {m.group(1) for m in versions if m}
-check("proof.KUBE_VERSION is what both clusters run", found == {proof.KUBE_VERSION.rsplit(".", 1)[0]} and None not in versions,
+check("proof.KUBE_VERSION is what both clusters run", found == {proof.KUBE_VERSION.removesuffix(".0-0")} and None not in versions,
       f"{found} {proof.KUBE_VERSION}")
 work = TMP / "plain"
 for name, text in tree({}).items():

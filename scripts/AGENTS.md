@@ -55,9 +55,9 @@ it there. `RENDER_ONCE_DIR` makes `render-bundle.py` render for it (`main_proof`
 `flux-schema/proof.py` decides which releases count as rendered. **A rule there that does not
 recognise something must leave the release out**: a wrong `unseen` costs a review, a missing one
 merges an update nobody read. `tests/flux-schema/test-proof.py` changes one thing per case and pins
-that the report names it. Bump `proof.KUBE_VERSION` with the clusters'; the suite fails otherwise. Add an API to
-`proof.API_VERSIONS` only when both clusters serve it, spelled as the job's log spells it. These
-scripts are gate paths in `.policy.yml`.
+that the report names it. Bump `proof.KUBE_VERSION` with the clusters', keeping its `-0`; the suite fails otherwise.
+Add an API to `proof.API_VERSIONS` only when both clusters serve it, spelled as the job's log spells
+it. These scripts are gate paths in `.policy.yml`.
 
 **`flux-schema/check-ai-boundary.py`** **reads source `*.yaml` under `clusters/`, `infrastructure/`,
 `security/`, `observability/`, `tooling/`, `apps/`, `flux/`, `namespaces/` and `crds/`, not the

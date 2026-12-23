@@ -23,7 +23,9 @@ import rendered_proof  # noqa: E402 - scripts/ci/rendered_proof.py, a copy of Ma
 
 # What both clusters run (opentofu/{aws/eks,gcp/gke}/init/variables.tf, held by test-proof.py).
 # KUBE_VERSION in render-bundle.py is older, and a chart that asks would hide what it adds since.
-KUBE_VERSION = "1.37.0"
+# The -0 stands for the suffix both clouds put on theirs: ">=1.30" refuses 1.37.2-eks-3abcdef,
+# 1.37.1-gke.1234 and 1.37.0-0, but accepts 1.37.0.
+KUBE_VERSION = "1.37.0-0"
 # What the clusters serve and charts ask for by .Capabilities.APIVersions, beyond helm's built-ins.
 API_VERSIONS = ("monitoring.coreos.com/v1", "monitoring.coreos.com/v1/ServiceMonitor",
                 "monitoring.coreos.com/v1/PodMonitor", "monitoring.coreos.com/v1/PrometheusRule",
@@ -33,7 +35,7 @@ API_VERSIONS = ("monitoring.coreos.com/v1", "monitoring.coreos.com/v1/ServiceMon
 # sets them: without one, a release that uses it is left out.
 FIXTURES = {"zitadel_project_id": "388252679236747629", "workforce_pool_id": "ogenki-zitadel"}
 
-# The rules below and cluster_reads are those of Maku's render.py (examples/proofs/rendered), but for one.
+# The rules below and cluster_reads are those of Maku's render.py (examples/proofs/rendered).
 # What else a chart may ask for, because helm and the cluster give the same answer.
 # helm says yes to every built-in <group>/<version> it knows, removed ones such as policy/v1beta1
 # included, and no to every <group>/<version>/<Kind>. So SERVED holds what every supported cluster has...
@@ -59,9 +61,6 @@ READS = {
         r"""(?:[-+]\(?|\b(?:contains|regex\w+|has(?:Pre|Suf)fix)\s+["`][^"`]*)(?:eks|gke|aks|k3s|rke)"""
         r"|\A(?!.*\bsemverCompare\b).*\bGitVersion\b|\A(?=.*\bKubeVersion\b).*"
         r"(?:\b(?:contains|regex\w+|has(?:Pre|Suf)fix|split\w*|trim\w*)\b|\.(?:Prerelease|Metadata)\b)", re.S),
-    # Both clouds put a suffix on theirs, and ">=1.30" refuses 1.37.2-eks-3abcdef: KUBE_VERSION has none.
-    "a Kubernetes version range without -0": re.compile(
-        r"""\A(?=.*kubeversion).*\bsemverCompare\s+["`][^"`-]*["`]""", re.S | re.I),
     "the version of helm": re.compile(r"\bHelmVersion\b"),
     ".Release or .Capabilities as a whole": re.compile(WHOLE.replace("ANY", ANY_FIELD)),
 }
