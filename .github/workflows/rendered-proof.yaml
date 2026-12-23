@@ -10,6 +10,8 @@
 #  - an API or a Kubernetes version in scripts/ci/flux-schema/proof.py that a cluster does not have. A
 #    chart that reads anything else from the cluster (`lookup`, .Release.Revision, an API not listed
 #    there, the text of the version) is unseen;
+#  - a chart that asks for a patch of the Kubernetes version (`>=1.37.1-0`), or for its minor as a number
+#    where the cluster says `37+`;
 #  - a chart that asks the DNS (`getHostByName`), or that hides from a search of its text what it reads
 #    from the cluster: a `lookup` put together from pieces, or its root context read whole;
 #  - a chart that behaves differently for a real cluster value than for its fixture in render-bundle.py;
