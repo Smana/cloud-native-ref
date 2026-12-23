@@ -27,6 +27,7 @@ ciOnly:
   - {check: "Security scanning 🔒", part: all, why: "Trivy's database, Checkov, TruffleHog's verification"}
   - {check: "Upload SARIF results", part: all, why: "security-events: write, no checkout"}
   - {check: "Rendered manifest diff 📝", part: all, why: "a render, and a diff against main"}
+  - {check: "Rendered proof 🔏", part: all, why: "two renders, about 20 chart hosts beyond the egress"}
   - {check: "Post the rendered diff comment", part: all, why: "pull-requests: write, no checkout"}
   - {check: "Report a broken main 🚨", part: all, why: "runs on push to main only"}
   - {check: "Scan external links 🕸", part: all, why: "runs on schedule and workflow_dispatch only; a nightly lychee scan of every external link"}

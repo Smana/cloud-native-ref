@@ -48,6 +48,17 @@ Both run inside `task ci:test`, alongside the other suites, because they test th
 the rendering. They are deliberately not folded into `validate-manifests.sh`, whose contract is
 manifest validation. Run them directly: `python3 scripts/ci/tests/flux-schema/<file>`.
 
+**`rendered_proof.py`** compares two renders and writes `proof.json`, which Maku reads before it
+merges an update alone. It is a copy of
+[Maku's](https://github.com/Smana/maku/blob/main/examples/proofs/rendered/rendered_proof.py): change
+it there. `RENDER_ONCE_DIR` makes `render-bundle.py` render for it (`main_proof`), and
+`flux-schema/proof.py` decides which releases count as rendered. **A rule there that does not
+recognise something must leave the release out**: a wrong `unseen` costs a review, a missing one
+merges an update nobody read. `tests/flux-schema/test-proof.py` changes one thing per case and pins
+that the report names it. Bump `proof.KUBE_VERSION` with the clusters', keeping its `-0`; the suite fails otherwise.
+Add an API to `proof.API_VERSIONS` only when both clusters serve it, spelled as the job's log spells
+it. These scripts are gate paths in `.policy.yml`.
+
 **`flux-schema/check-ai-boundary.py`** **reads source `*.yaml` under `clusters/`, `infrastructure/`,
 `security/`, `observability/`, `tooling/`, `apps/`, `flux/`, `namespaces/` and `crds/`, not the
 rendered bundle**, and fails on a reference across the host/AI boundary that the host contract does

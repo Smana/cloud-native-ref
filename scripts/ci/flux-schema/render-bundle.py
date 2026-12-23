@@ -8,9 +8,14 @@ Three inputs, one output directory:
 
 Rendered output is what Flux actually applies, so it is the only artifact worth
 asserting on (CL-1): raw patch fragments can never satisfy a full schema.
+
+With RENDER_ONCE_DIR set it renders one side of the rendered proof instead (main_proof): the
+directory is shared by both sides, and a chart with the same inputs is rendered into it once.
 """
 import concurrent.futures
 import contextlib
+import hashlib
+import json
 import os
 import pathlib
 import re
@@ -649,7 +654,7 @@ def overlay_slug(overlay):
     return str(overlay).replace("/", "-")
 
 
-def render_overlay(overlay, outdir):
+def render_overlay(overlay, outdir, proof=False):
     """Build one overlay. Returns (error, rendered_text).
 
     The returned text is postprocessed but NOT substituted, because it feeds
@@ -673,6 +678,10 @@ def render_overlay(overlay, outdir):
     )
     if result.returncode != 0:
         return _last_line(result, "kustomize build failed"), None
+    if proof:  # as built: postprocess drops and rewrites what the proof has to compare
+        rendered = substitute(result.stdout, cluster_of(overlay))
+        write_new(outdir / ("overlay-" + overlay_slug(overlay) + ".yaml"), rendered)
+        return None, rendered
     try:
         rendered = postprocess(result.stdout)
     except yaml.YAMLError as exc:
@@ -924,7 +933,32 @@ def effective_namespace(doc, kustomize_namespace):
     return doc["metadata"].get("namespace") or kustomize_namespace or "default"
 
 
-def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
+def write_new(path, text):
+    """Write path, which must not be there: two renders under one name would hide one of them."""
+    with open(path, "x", encoding="utf-8") as out:
+        out.write(text)
+
+
+def flux_release(spec, name, namespace):
+    """(release name, namespace) as helm-controller derives them."""
+    target = spec.get("targetNamespace")
+    return spec.get("releaseName") or (f"{target}-{name}" if target else name), target or namespace
+
+
+def render_once(inputs, run):
+    """run(), or its output from RENDER_ONCE_DIR when the same inputs were rendered before: the two
+    sides of a proof share it, so a certificate a chart generates is not read as a change."""
+    once = pathlib.Path(os.environ["RENDER_ONCE_DIR"], hashlib.sha256(json.dumps(inputs).encode()).hexdigest())
+    with _repo_lock(str(once)):
+        if once.is_file():
+            return subprocess.CompletedProcess([], 0, once.read_text(encoding="utf-8"), "")
+        result = run()
+        if result.returncode == 0:
+            once.write_text(result.stdout, encoding="utf-8")
+        return result
+
+
+def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects, proof=None, reads=None):
     """`stem` is the bundle filename fragment identifying WHICH rendering this
     is — `<overlay-slug>` for a chart reached through an overlay, or `direct`
     for a HelmRelease no overlay covers. It exists because one release name can
@@ -936,7 +970,10 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
     `value_objects` is the (namespace, kind, name) index `spec.valuesFrom` is
     resolved against — built from THIS overlay's own output, so a ConfigMap
     patched per cluster resolves per cluster, exactly like the HelmRelease
-    beside it."""
+    beside it.
+
+    `proof` is the proof module in main_proof, where doc is already substituted, and
+    `reads` gets, by id(doc), why the chart may deploy something else on a cluster."""
     meta, spec = doc["metadata"], doc["spec"]
     namespace = effective_namespace(doc, namespace)
     # One derivation, used for both the values fed in and the manifests that come
@@ -966,8 +1003,11 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
     if overrides:
         values = deep_merge(values, overrides)
 
+    values_text = yaml.safe_dump(values)
+    if proof:
+        values_text = values_text.replace("$${", "${")  # Flux's escape, undone as Flux does
     with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as handle:
-        yaml.safe_dump(values, handle)
+        handle.write(values_text)
         values_file = handle.name
 
     git_clone_dir = None
@@ -990,6 +1030,8 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
         else:
             chart_path = f"{url.rstrip('/')}/{chart}" if is_oci else chart
 
+        # What decides the output, with the flags of proof_outputs.
+        inputs = [url, chart_path if not is_git else chart, version, source.get("ref"), values_text]
         tgz = None
         if is_oci and not is_git:
             with _repo_lock(url):
@@ -1027,12 +1069,25 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
 
         # Local git checkouts and cached tarballs touch no shared helm cache - no lock needed.
         lock = contextlib.nullcontext() if (is_git or tgz) else _repo_lock(url)
-        with lock:
-            for delay in (*HTTP_RETRY_DELAYS, None):
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-                if result.returncode == 0 or delay is None or not _transient_helm_error(result.stderr):
-                    break
-                time.sleep(delay)
+
+        def template(cmd):
+            with lock:
+                for delay in (*HTTP_RETRY_DELAYS, None):
+                    result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                    if result.returncode == 0 or delay is None or not _transient_helm_error(result.stderr):
+                        return result
+                    time.sleep(delay)
+
+        if proof:
+            reads[id(doc)] = proof.why_reads_cluster(tgz, values_text)
+            release, target = flux_release(spec, meta["name"], namespace)
+            where = ["--repo", url] if "--repo" in cmd else []
+            where += ["--version", version] if "--version" in cmd else []
+            base = [HELM_BIN, "template", release, chart_path, "--namespace", target, "--values", values_file, *where]
+            return proof_outputs(
+                proof, base, [release, target, *inputs], template, spec.get("postRenderers"),
+                outdir / f"chart-{stem}-{namespace}-{meta['name']}", f"HelmRelease/{namespace}/{meta['name']}")
+        result = template(cmd)
     finally:
         os.unlink(values_file)
         if git_clone_dir:
@@ -1060,8 +1115,101 @@ def render_helmrelease(doc, sources, outdir, namespace, stem, value_objects):
     return None
 
 
+def proof_outputs(proof, base, inputs, template, post_renderers, stem, where):
+    """Write what one release deploys, as the chart wrote it: an upgrade with the CRDs, an install,
+    each with its test hooks, and again after postRenderers, which may hide what the chart changed.
+    Returns an error or None."""
+    flags = ["--kube-version", proof.KUBE_VERSION]
+    for api in proof.API_VERSIONS:
+        flags += ["--api-versions", api]
+    for part, mode in (("upgrade", ["--is-upgrade", "--include-crds"]), ("install", [])):
+        result = render_once([*inputs, *flags, *mode], lambda: template(base + flags + mode))
+        if result.returncode != 0:
+            return f"{where}: {_last_line(result, 'helm template failed')}"
+        write_new(pathlib.Path(f"{stem}.{part}.yaml"), result.stdout)
+        if post_renderers:
+            patched, error = apply_post_renderers(result.stdout, post_renderers)
+            if error:
+                return f"{where}: postRenderer: {error}"
+            write_new(pathlib.Path(f"{stem}.{part}-patched.yaml"), patched)
+    return None
+
+
+def main_proof(outdir):
+    """Render one side of the rendered proof into outdir: every overlay, every chart an overlay
+    deploys, every manifest outside one, the source files of all these at their repository paths, and
+    rendered.txt. Unlike main(), it substitutes before helm runs, as Flux does, and rewrites nothing."""
+    import proof  # only here: the bundle's other users need nothing of it
+
+    if outdir.exists() and any(outdir.iterdir()):
+        print(f"{outdir} is not empty: a file of an earlier render would be compared", file=sys.stderr)
+        return 1
+    outdir.mkdir(parents=True, exist_ok=True)
+    FIXTURE_VARS.update(proof.FIXTURES)
+    errors, applied = [], []
+    overlays = top_most_overlays()
+    files = proof.consumed_files(overlays)
+    for root in MANIFEST_DIRS:
+        for path in sorted(pathlib.Path(root).rglob("*.yaml")):
+            if path.as_posix() in NON_MANIFEST_FILES or any(o in path.parents for o in overlays):
+                continue
+            text = substitute(path.read_text(encoding="utf-8"), cluster_of(path))
+            write_new(outdir / ("standalone-" + str(path).replace("/", "-")), text)
+            files.add(path)
+            applied += unwrap_lists(load_docs_text(text))
+
+    releases = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        for overlay, future in [(o, pool.submit(render_overlay, o, outdir, True)) for o in overlays]:
+            error, rendered = future.result()
+            if error:
+                errors.append(f"kustomize {overlay}: {error}")
+                continue
+            docs = unwrap_lists(load_docs_text(rendered))
+            objects = index_values_objects(
+                (doc, (doc.get("metadata") or {}).get("namespace") or "default") for doc in docs)
+            applied += docs
+            releases += [(doc, overlay_slug(overlay), objects) for doc in docs if doc.get("kind") == "HelmRelease"
+                         and ((doc.get("spec") or {}).get("chart") or (doc.get("spec") or {}).get("chartRef"))]
+
+    sources, known, tasks = {}, proof.Sources(applied), []
+    for doc in applied:
+        if doc.get("kind") in ("HelmRepository", "OCIRepository", "GitRepository"):
+            meta = doc["metadata"]
+            sources[(doc["kind"], meta.get("name"), meta.get("namespace", "flux-system"))] = dict(
+                doc.get("spec") or {}, _kind=doc["kind"])
+    reads = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        futures = [pool.submit(render_helmrelease, doc, sources, outdir, None, stem, objects, proof, reads)
+                   for doc, stem, objects in releases]
+        errors += [error for error in (future.result() for future in futures) if error]
+    for doc, stem, objects in releases:
+        namespace = effective_namespace(doc, None)
+        why = proof.why_not_rendered(
+            doc, known, objects, (namespace, doc["metadata"]["name"]) in CHART_RENDER_OVERRIDES) or reads.get(id(doc))
+        if why:
+            print(f"not listed as rendered: {namespace}/{doc['metadata']['name']} [{stem}]: {why}", file=sys.stderr)
+        tasks.append((doc, why))
+
+    # A release that a chart creates is not rendered, and a Flux Kustomization it creates may patch others.
+    created = re.compile(r"""\bkind["']?\s*:\s*["']?(?:HelmRelease|Kustomization)\b""")
+    for path in sorted(outdir.glob("chart-*.yaml")):
+        text = path.read_text(encoding="utf-8")
+        if created.search(text):
+            applied += [doc for doc in unwrap_lists(load_docs_text(text)) if doc.get("kind") in ("HelmRelease", "Kustomization")]
+    proof.copy_sources(files, outdir)
+    proof.list_rendered(outdir, tasks, applied)
+    print(f"RENDER (proof): overlays={len(overlays)} charts={len(tasks)} "
+          f"in full={sum(why is None for _, why in tasks)} failed={len(errors)}")
+    for error in errors:
+        print(f"  FAIL {error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
 def main():
     outdir = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".bundle")
+    if os.environ.get("RENDER_ONCE_DIR"):
+        return main_proof(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
     errors = []
