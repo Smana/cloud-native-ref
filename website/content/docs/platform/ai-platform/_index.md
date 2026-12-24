@@ -55,18 +55,17 @@ it over the gitignored AI paths before the manifest, schema and policy gates run
 
 ## What runs where
 
-`gcp-0` is the live cluster. `aws-0` is torn down; its column is its Git state, which is what a
-rebuild would apply.
+`aws-0` is the live cluster. `gcp-0` is warm standby.
 
-| Umbrella | `gcp-0` (live) | `aws-0` (torn down; Git state) |
+| Umbrella | `gcp-0` (warm standby) | `aws-0` (live) |
 |---|---|---|
 | `OCIRepository` `ai-native-ref` | un-suspended | un-suspended |
 | `ai-gateway` | on | on |
-| `agent-platform` (Maku) | on, and owns this repository | on, fenced out |
+| `agent-platform` (Maku) | on, fenced out | on, and owns this repository |
 | `llm-platform` (GPU serving) | suspended | suspended |
 
-**Only one factory acts on this repository.** The ownership fence `.github/agent-factory.yaml`
-names it (`factory: gcp-0`); a Maku factory on any other cluster reads the fence and leaves the
+**Only one factory acts on this repository.** The ownership fence `.github/maku.yaml`
+names it (`factory: aws-0`); a Maku factory on any other cluster reads the fence and leaves the
 repository alone. The same file binds the merge policies Maku applies to its pull requests here:
 `docs-links` live, `docs` disabled, and `alert-rules`, `dead-links`, `deps-patch` and `deps-minor`
 in shadow mode, where Maku evaluates the gate and records its verdict while a human merges.
@@ -100,7 +99,7 @@ Set `spec.suspend: false` in `clusters/<cluster>/ai-gateway.yaml`, then in `agen
 ### Point the fence at it
 
 Only if this cluster's Maku should work on this repository: `factory: <cluster>` in
-`.github/agent-factory.yaml`.
+`.github/maku.yaml`.
 
 {{% /steps %}}
 

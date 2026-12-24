@@ -51,7 +51,7 @@ Three values cross clouds, or reach beyond the platform:
 |---|---|---|---|
 | Primary cloud | `gcp` | `opentofu/config.tm.hcl` (`primary_cloud`) and the two `clusters/<cluster>/security/zitadel.yaml` suspends; `./scripts/ci/validate-idp-topology.sh` fails if they disagree | Which cluster hosts ZITADEL ([Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}})) |
 | Vertex AI federation | `vertex_federation_enabled = true` | `opentofu/shared/aws-gcp-federation/variables.tfvars`, plus `gcp_project_id` and `gcp_vertex_wif_audience` in `opentofu/aws/eks/configure/variables.tfvars` | Gemini for `aws-0`'s model gateway. **Turn it off on an AWS-only fork**: on, every deploy needs Google credentials ([ADR-0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}})) |
-| Agent factory fence | `factory: gcp-0` | `.github/agent-factory.yaml` | Which cluster's [Maku](https://maku.build) factory may act on the repository. Delete the file if you run no factory |
+| Agent factory fence | `factory: aws-0` | `.github/maku.yaml` | Which cluster's [Maku](https://maku.build) factory may act on the repository. Delete the file if you run no factory |
 
 One value is not in Git at all and must exist before Stage 2 of the cluster
 deploy: the **GitHub App secret** in AWS Secrets Manager (`github/flux-app` by

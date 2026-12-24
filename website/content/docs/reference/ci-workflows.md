@@ -103,7 +103,7 @@ The effect, branch by branch:
   update `main`, so it cannot merge.
 - **Only the merger App merges agent work**, and only once Maku's merge gate
   reports `maku/merge-gate` on the PR. Which kinds of change the gate may merge
-  on its own is declared in `.github/agent-factory.yaml` (`mergePolicies`), read
+  on its own is declared in `.github/maku.yaml` (`mergePolicies`), read
   from the default branch.
 - **Human PRs never wait for the merge gate.** The human roles bypass
   `agent-merge`, so a human PR merges on the eight classic checks alone.

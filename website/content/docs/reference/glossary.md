@@ -112,5 +112,5 @@ and reconciles it through three umbrella Kustomizations: `ai-gateway`,
 issue into a pull request written by sandboxed agents, and its merge gate decides
 which may merge without a human. Documented at [maku.build](https://maku.build).
 
-**Fence** — `factory:` in `.github/agent-factory.yaml`: the one cluster whose
-Maku factory may act on this repository (today `gcp-0`).
+**Fence** — `factory:` in `.github/maku.yaml`: the one cluster whose
+Maku factory may act on this repository (today `aws-0`).

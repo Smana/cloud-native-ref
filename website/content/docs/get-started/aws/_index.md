@@ -20,9 +20,8 @@ order even when you run one command that spans several stages.
 `clusters/gcp-0/security/zitadel.yaml` is suspended. Moving the identity
 provider to another cloud is a migration —
 [Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
-[Maku](https://maku.build)'s factory remains fenced to `gcp-0` (`factory: gcp-0`
-in `.github/agent-factory.yaml`), so `aws-0` takes no agent work until that
-fence moves too.
+[Maku](https://maku.build)'s factory is fenced to `aws-0` (`factory: aws-0`
+in `.github/maku.yaml`).
 {{< /callout >}}
 
 ## Configure before deploying
