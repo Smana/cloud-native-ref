@@ -172,7 +172,7 @@ jobs:
       # commits the merge introduced. `fetch-depth: 0` above is what makes both
       # ends reachable in the local clone.
       - name: Detect secrets with TruffleHog
-        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           path: ./
           base: ${{ github.event.pull_request.base.sha || github.event.before }}
