@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.64.0 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.66.0-rc.3 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the factory kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -195,6 +195,7 @@ spec:
                     enum:
                     - openhands
                     - opencode
+                    - codex
                     type: string
                   predictedClass:
                     maxLength: 253
@@ -237,6 +238,7 @@ spec:
                     enum:
                     - openhands
                     - opencode
+                    - codex
                     type: string
                   treatmentModel:
                     description: |-
@@ -453,7 +455,7 @@ spec:
                   awaitingCIFor:
                     description: |-
                       AwaitingCIFor bounds a pull request's stay in AwaitingCI on a wait verdict (#182): past it,
-                      a human is told which checks never reported. Omitted, Parse sets 24h (D2); 0s is no bound.
+                      a human is told which checks never reported. Omitted or 0s, Parse sets 24h (D2).
                       Read it through AwaitingCIBound.
                     maxLength: 32
                     pattern: ^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$
@@ -578,6 +580,14 @@ spec:
                   paths and mandatory checks and choose lower caps, never the reverse. A cap of 0 takes its default
                   (MR7, WithDefaults).
                 properties:
+                  auditEvery:
+                    description: |-
+                      AuditEvery is how often a live policy that nothing checks for meaning asks a maintainer: every
+                      AuditEvery-th decision that would merge waits for one (correctness signals CS4). 2 to 10; unset is
+                      DefaultAuditEvery. There is no value that turns the audit off.
+                    maximum: 10
+                    minimum: 2
+                    type: integer
                   mandatoryChecks:
                     items:
                       maxLength: 1024
@@ -855,8 +865,9 @@ spec:
                           list (WR11).
                         properties:
                           allowed:
-                            description: Allowed marks this stage optional for repositories
-                              to opt into via Repository.spec.workflow.addStages (WR12).
+                            description: |-
+                              Allowed would mark this stage optional for repositories to opt into via Repository.spec.workflow.addStages
+                              (WR12). Not supported yet: true is refused at load.
                             type: boolean
                           checks:
                             type: boolean
@@ -865,7 +876,8 @@ spec:
                               stage (WR11).
                             properties:
                               when:
-                                description: When is plan-first or always.
+                                description: 'When is plan-first. always is not supported
+                                  yet: it is refused at load.'
                                 enum:
                                 - plan-first
                                 - always

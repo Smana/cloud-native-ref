@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.64.0 config/crd/maku.ogenki.io_mergepolicies.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.66.0-rc.3 config/crd/maku.ogenki.io_mergepolicies.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the mergepolicy kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -226,6 +226,37 @@ spec:
                       Workflow is optional in the type, since a MergePolicy leaves it to the binding's
                       oracleWorkflow; required on a class.
                     maxLength: 1024
+                    type: string
+                type: object
+              proof:
+                description: |-
+                  Proof is the check that renders the repository's manifests before and after the change and
+                  reports what moved. Only beside diffShape semver-patch or semver-minor.
+                properties:
+                  allow:
+                    description: |-
+                      Allow is what the two renders may differ by: nothing, or versions only (image tags of the
+                      same repository, version labels, the version of a chart that was rendered on both sides).
+                    enum:
+                    - none
+                    - versions
+                    type: string
+                  check:
+                    description: |-
+                      Check is the job's name, as GitHub shows it on the pull request; a binding's proofCheck sets
+                      it when the policy does not.
+                    maxLength: 1024
+                    type: string
+                  kind:
+                    enum:
+                    - rendered
+                    type: string
+                  workflow:
+                    description: |-
+                      Workflow is the file the check must come from, under .github/workflows/; a binding's
+                      proofWorkflow sets it when the policy does not.
+                    maxLength: 512
+                    pattern: ^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$
                     type: string
                 type: object
               protectedFiles:

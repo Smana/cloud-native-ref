@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.64.0 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.66.0-rc.3 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the repository kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -159,7 +159,7 @@ spec:
                   awaitingCIFor:
                     description: |-
                       AwaitingCIFor bounds a pull request's stay in AwaitingCI on a wait verdict (#182): past it,
-                      a human is told which checks never reported. Omitted, Parse sets 24h (D2); 0s is no bound.
+                      a human is told which checks never reported. Omitted or 0s, Parse sets 24h (D2).
                       Read it through AwaitingCIBound.
                     maxLength: 32
                     pattern: ^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$
@@ -337,6 +337,16 @@ spec:
                       description: OracleWorkflow is the workflow on main whose runs
                         report the policy's oracle findings.
                       maxLength: 1024
+                      type: string
+                    proofCheck:
+                      description: |-
+                        ProofCheck and ProofWorkflow are fill-once too: the job and the workflow file of the policy's
+                        rendered proof, which are the repository's. What the proof allows is the policy's alone.
+                      maxLength: 1024
+                      type: string
+                    proofWorkflow:
+                      maxLength: 512
+                      pattern: ^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$
                       type: string
                     protectedFiles:
                       items:
@@ -684,8 +694,8 @@ spec:
                 properties:
                   addStages:
                     description: |-
-                      AddStages enables optional stages marked allowed on the repository's default workflow (WR12).
-                      Removing, reordering, or naming a stage not marked allowed is refused at admission.
+                      AddStages would enable optional stages marked allowed on the repository's default workflow (WR12). Not
+                      supported yet: any entry is refused at load.
                     items:
                       maxLength: 63
                       type: string
@@ -723,12 +733,12 @@ spec:
                     type: integer
                   small:
                     description: |-
-                      Small configures the size-aware small lane (D4, D5, D6): mode (off, shadow, live; default shadow),
-                      maxFiles (1..10; default 3), maxLines (1..500; default 50) and budget (light, standard; default light).
+                      Small configures the size-aware small lane (D4, D5, D6): mode (off or shadow; default shadow),
+                      maxFiles (1..10; default 3) and maxLines (1..500; default 50).
                     properties:
                       budget:
-                        description: 'Budget narrows quick''s tier for small-lane
-                          tasks: light (default) or standard.'
+                        description: 'Budget would narrow quick''s tier for small-lane
+                          tasks. Not supported yet: any value is refused at load.'
                         enum:
                         - light
                         - standard
@@ -747,8 +757,9 @@ spec:
                         minimum: 1
                         type: integer
                       mode:
-                        description: Mode controls whether the size rule is off, shadow
-                          (default) or live.
+                        description: 'Mode controls whether the size rule is off or
+                          shadow (default). live is not supported yet: it is refused
+                          at load.'
                         enum:
                         - "off"
                         - shadow
@@ -804,7 +815,11 @@ spec:
                 minimum: 0
                 type: integer
               classes:
-                description: Classes is one entry per binding (B10).
+                description: |-
+                  Classes is one entry per binding (B10), of the Repository or of the repository's own file, and
+                  a disabled one per policy promoted once and bound no more. The entries of a repository's own
+                  file are also what the next start serves it live over: they stay while the factory has not
+                  read the file, or does not serve the repository.
                 items:
                   description: |-
                     BindingStatus is one binding: its written mode, the mode actually served, the policy generation,
@@ -824,6 +839,13 @@ spec:
                       type: string
                     lastDecisionAt:
                       format: date-time
+                      type: string
+                    liveClass:
+                      description: |-
+                        LiveClass is the policy as resolved when it was last served live, as JSON, kept through a
+                        demotion: the version a later one is compared with, across restarts too. A string, so the API
+                        server neither defaults nor refuses a field of it.
+                      maxLength: 16384
                       type: string
                     message:
                       maxLength: 1024
@@ -853,6 +875,34 @@ spec:
                       - shadow
                       - disabled
                       type: string
+                    versions:
+                      description: |-
+                        Versions are the last versions of the policy as resolved here, oldest first, the current one
+                        last: the promotion evidence made under one counts after a restart.
+                      items:
+                        description: PolicyVersion is one resolved version of a policy,
+                          whatever its mode.
+                        properties:
+                          class:
+                            description: Class is the version as resolved, as JSON.
+                            maxLength: 16384
+                            type: string
+                          firstSeen:
+                            format: date-time
+                            type: string
+                          hash:
+                            description: Hash is the short hash a decision made under
+                              the version carries (resolved=).
+                            maxLength: 12
+                            type: string
+                        required:
+                        - class
+                        - firstSeen
+                        - hash
+                        type: object
+                      maxItems: 10
+                      type: array
+                      x-kubernetes-list-type: atomic
                   required:
                   - name
                   type: object
@@ -1011,7 +1061,7 @@ spec:
                   awaitingCIFor:
                     description: |-
                       AwaitingCIFor bounds a pull request's stay in AwaitingCI on a wait verdict (#182): past it,
-                      a human is told which checks never reported. Omitted, Parse sets 24h (D2); 0s is no bound.
+                      a human is told which checks never reported. Omitted or 0s, Parse sets 24h (D2).
                       Read it through AwaitingCIBound.
                     maxLength: 32
                     pattern: ^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$
@@ -1141,6 +1191,114 @@ spec:
               observedGeneration:
                 format: int64
                 type: integer
+              promotions:
+                description: |-
+                  Promotions are the promotion pull requests the factory opened on the repository's own policy
+                  file, one per class, replaced by the class's next request (RP11). Only the factory writes them:
+                  Open adds one, the recognizer alone moves its state.
+                items:
+                  description: |-
+                    PromotionIntent is a promotion pull request the factory opened on the repository's own policy
+                    file: the one change it recognises as this class's step to live (RP1, RP2).
+                  properties:
+                    branch:
+                      maxLength: 255
+                      minLength: 1
+                      type: string
+                    class:
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                    decidedAt:
+                      description: |-
+                        DecidedAt is when the recognizer moved the intent out of open. A recognised intent lifts a
+                        replica's demotion only when that demotion was first read soon after it: a file restored byte
+                        for byte later is a new hand edit, which no earlier decision covers. Unset never lifts.
+                      format: date-time
+                      type: string
+                    demotedHash:
+                      description: |-
+                        DemotedHash is a lift's: the SHA-256 of the relaxed policy file whose demotion it was opened
+                        against, which every replica that demoted that file lifts once the merge is recognised (RP1).
+                      maxLength: 64
+                      pattern: ^[0-9a-f]{64}$
+                      type: string
+                    head:
+                      description: 'Head is the commit the factory wrote: the merge
+                        of any other head promotes nothing (RP2.3).'
+                      maxLength: 40
+                      pattern: ^[0-9a-f]{40}$
+                      type: string
+                    kind:
+                      enum:
+                      - raise
+                      - lift
+                      type: string
+                    liftedHash:
+                      description: |-
+                        LiftedHash is the SHA-256 of the policy file whose demotion the recognizer lifted: every
+                        replica lifts its own demotion of that file, and of no other.
+                      maxLength: 64
+                      pattern: ^[0-9a-f]{64}$
+                      type: string
+                    openedAt:
+                      format: date-time
+                      type: string
+                    openedBy:
+                      description: OpenedBy is the writer App's login, the pull request's
+                        author (RP2.4).
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                    pullRequest:
+                      description: PullRequest is 0 between the commit and the pull
+                        request (RP12).
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: Reason is a blocker code, or merged_by_other, when
+                        State is vetoed.
+                      maxLength: 64
+                      type: string
+                    requestedBy:
+                      description: RequestedBy is the maintainer's principal as the
+                        factory API authenticated it.
+                      maxLength: 64
+                      type: string
+                    state:
+                      enum:
+                      - open
+                      - changed
+                      - class_changed
+                      - vetoed
+                      - recognized
+                      type: string
+                    threshold:
+                      description: Threshold is the agreed-decision minimum the request
+                        was checked against.
+                      minimum: 0
+                      type: integer
+                    want:
+                      description: Want is the SHA-256 of the resolved class as proposed
+                        (mergepolicy.Digest, RP4).
+                      maxLength: 64
+                      pattern: ^[0-9a-f]{64}$
+                      type: string
+                  required:
+                  - branch
+                  - class
+                  - head
+                  - kind
+                  - openedAt
+                  - openedBy
+                  - state
+                  - want
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - class
+                x-kubernetes-list-type: map
               routines:
                 description: Routines is one entry per routine binding.
                 items:
