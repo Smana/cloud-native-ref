@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.66.0-rc.3 config/crd/maku.ogenki.io_routines.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.66.0-rc.4 config/crd/maku.ogenki.io_routines.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the routine kind (maku.ogenki.io/v1alpha1) that the
 # agent-factory chart renders (its starter Routine catalog); the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
