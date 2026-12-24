@@ -568,7 +568,7 @@ claims:
           - "gcp-0's twin ships suspended"
           - "gcp-0's twin stays suspended"
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '\| `agent-platform` \(Maku\) \| on, and owns this repository \| on, fenced out \|'
+        must_contain: '\| `agent-platform` \(Maku\) \| on, fenced out \| on, and owns this repository \|'
 
   - id: agent-factory-fence-owner
     why: >-
@@ -577,15 +577,15 @@ claims:
       and four pages kept saying gcp-0 for a week; a move must fail a gate
       until the pages follow.
     source:
-      file: .github/agent-factory.yaml
+      file: .github/maku.yaml
       pattern: '(?m)^factory:\s*(\S+)'
     pages:
       - path: clusters/AGENTS.md
         must_contain: '`factory: {value}`'
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '(?s)\| Umbrella \| `{value}` \(live\) \|.{0,1200}`factory: {value}`'
+        must_contain: '(?s)\| Umbrella \| `gcp-0` \(warm standby\) \| `{value}` \(live\) \|.{0,1200}`factory: {value}`'
       - path: website/content/docs/platform/foundations/cloud-support.md
-        must_contain: '\| ✅ fenced out of this repository \| ✅ live — Maku''s factory for this repository runs here \|'
+        must_contain: '\| ✅ live — Maku''s factory for this repository runs here \| ✅ fenced out of this repository \|'
 
   - id: primary-cloud-pages
     why: >-

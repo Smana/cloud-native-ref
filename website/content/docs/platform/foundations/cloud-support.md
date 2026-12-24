@@ -37,7 +37,7 @@ and torn down afterwards.
 | Observability (VictoriaMetrics, Grafana, RunLore) | ✅ | ✅ same stack |
 | Tooling (Harbor) | ✅ | ✅ Harbor on GCS with Workload Identity |
 | Applications | ✅ | ✅ podinfo · basic · App Wizard · image-gallery (GCS through Workload Identity) |
-| [AI platform]({{< relref "/docs/platform/ai-platform" >}}): AI gateway, Maku | ✅ fenced out of this repository | ✅ live — Maku's factory for this repository runs here |
+| [AI platform]({{< relref "/docs/platform/ai-platform" >}}): AI gateway, Maku | ✅ live — Maku's factory for this repository runs here | ✅ fenced out of this repository |
 | Gemini on Vertex AI for the model gateway | ✅ through Workload Identity Federation, opt-in | ✅ through Workload Identity |
 | AI platform: GPU serving | ⏸️ opt-in, suspended | ⏸️ opt-in, suspended |
 | Flux extras (alerts, dashboards) | ✅ | ✅ minus `flux-previews` |

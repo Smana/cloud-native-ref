@@ -144,7 +144,7 @@ it there changes nothing and reports no error. `./scripts/ci/validate-idp-topolo
 fails in CI if the two gates disagree.
 
 In practice the flip is a `git revert` of the previous primary-cloud flip commit.
-It travels with the factory fence: `factory:` in `.github/agent-factory.yaml`
+It travels with the factory fence: `factory:` in `.github/maku.yaml`
 names the cluster whose [Maku](https://maku.build) factory may act on this
 repository, and ai-native-ref, runlore and runlore-kb carry the same fence. A
 repository that requires the `maku/merge-gate` status cannot merge its fence

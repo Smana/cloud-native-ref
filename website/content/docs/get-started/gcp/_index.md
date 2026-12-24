@@ -12,7 +12,7 @@ and PKI, then Kubernetes — on GKE Standard with self-managed Cilium.
 **`gcp-0` is the live reference cluster.** GCP is the primary cloud
 (`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`), so `gcp-0` hosts ZITADEL,
 runs the AI platform and is the cluster [Maku](https://maku.build)'s factory
-works from (`factory: gcp-0` in `.github/agent-factory.yaml`).
+works from (`factory: aws-0` in `.github/maku.yaml` currently owns this repository).
 
 {{< callout type="info" >}}
 **One knob picks the cloud: `TM_CLOUD`.** It defaults to `aws`, so
