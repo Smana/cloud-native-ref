@@ -1,26 +1,78 @@
 # Names the agent factory that may act on this repository (agent-platform ownership fence): only aws-0 takes its issues, runs and merges.
 factory: aws-0
 mergePolicies:
-- holdoutChecks:
-  - "Check the documentation links \U0001F517"
-  mode: live
-  name: docs-links
-- mode: disabled
-  name: docs
-- allowedFiles:
-  - ^observability/.+\.ya?ml$
-  mode: shadow
-  name: alert-rules
-- allowedFiles:
-  - ^(docs|website/content)/.+\.md$
-  mode: shadow
-  name: dead-links
-  oracleWorkflow: dead-links.yaml
-- allowedFiles:
-  - ^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$
-  mode: shadow
-  name: deps-patch
-- allowedFiles:
-  - ^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$
-  mode: shadow
-  name: deps-minor
+  - name: docs-links
+    mode: live
+    holdoutChecks:
+      - "Check the documentation links \U0001F517"
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
+  - name: docs
+    mode: shadow
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
+  - name: alert-rules
+    mode: shadow
+    allowedFiles:
+      - ^observability/.+\.ya?ml$
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
+  - name: dead-links
+    mode: shadow
+    allowedFiles:
+      - ^(docs|website/content)/.+\.md$
+    oracleWorkflow: dead-links.yaml
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
+  - name: deps-patch
+    mode: shadow
+    proofCheck: "Rendered proof \U0001F50F"
+    proofWorkflow: .github/workflows/rendered-proof.yaml
+    allowedFiles:
+      - ^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
+  - name: deps-minor
+    mode: shadow
+    proofCheck: "Rendered proof \U0001F50F"
+    proofWorkflow: .github/workflows/rendered-proof.yaml
+    allowedFiles:
+      - ^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$
+    protectedFiles:
+      - ^infrastructure/base/(kueue|kueue-queues)/
+      - ^infrastructure/(aws-0|gcp-0)/kueue/
+      - ^infrastructure/base/crossplane/configuration-(aws|gcp)/
+      - ^infrastructure/(aws-0|gcp-0)/crossplane/configuration/
+      - ^opentofu/aws/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$
+      - ^opentofu/aws/eks/configure/openbao\.tf$
+      - ^docs/platform-constitution\.md$
