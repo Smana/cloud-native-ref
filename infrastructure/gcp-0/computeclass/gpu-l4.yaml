@@ -48,6 +48,9 @@ spec:
         # because e2 and n2 both support pd-standard and are the common case.
         # Only GPU nodes pay for the dearer disk.
         bootDiskType: pd-balanced
+        # Default 50 GB risks hitting kubelet's 85% DiskPressure threshold once
+        # vLLM and a 16.4 GB model weights image are unpacked.
+        bootDiskSize: 120
 
   # Spot GPUs are markedly scarcer than spot CPU, so this class will sometimes
   # provision nothing at all. That is the intended behaviour on a test cluster:

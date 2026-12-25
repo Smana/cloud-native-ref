@@ -11,6 +11,7 @@ resources:
   - external-dns.yaml
   - external-secrets.yaml
   - harbor.yaml
+  - kyverno.yaml
   - load-balancer-controller.yaml
   - openbao-snapshot.yaml
   - runlore.yaml

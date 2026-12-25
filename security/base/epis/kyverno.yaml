@@ -1,0 +1,29 @@
+# Kyverno reads the signatures of model weights images (ai-native-ref's llm-signed-weights policy).
+apiVersion: cloud.ogenki.io/v1alpha1
+kind: EPI
+metadata:
+  name: xplane-kyverno
+  namespace: security
+spec:
+  clusters:
+    - name: "aws-0"
+      region: "eu-west-3"
+  serviceAccount:
+    name: kyverno-admission-controller
+    namespace: security
+  policyDocument: |
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["ecr:GetAuthorizationToken"],
+          "Resource": "*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
+          "Resource": "arn:aws:ecr:${region}:${aws_account_id}:repository/xplane-models/*"
+        }
+      ]
+    }
