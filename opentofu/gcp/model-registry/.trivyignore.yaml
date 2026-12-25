@@ -1,0 +1,3 @@
+# Per-stack ignorefile run by Terramate scripts:
+#   trivy config --exit-code=1 --ignorefile=./.trivyignore.yaml .
+misconfigurations: []

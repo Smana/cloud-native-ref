@@ -108,6 +108,14 @@ jobs:
           tofu -chdir=opentofu/shared/aws-gcp-federation init -backend=false -input=false
           tofu -chdir=opentofu/shared/aws-gcp-federation test
 
+      # Mocked providers: neither cloud is called.
+      - name: Test the model registry stacks
+        run: |
+          for cloud in aws gcp; do
+            tofu -chdir=opentofu/$cloud/model-registry init -backend=false -input=false
+            tofu -chdir=opentofu/$cloud/model-registry test
+          done
+
   security-scan:
     name: Security scanning 🔒
     runs-on: ubuntu-latest
