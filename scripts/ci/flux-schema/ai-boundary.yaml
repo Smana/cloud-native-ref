@@ -5,7 +5,7 @@
 ai_paths:
   - '^clusters/[^/]+-(agentgateway-system|ai-gateway|llm-platform|agent-platform)/'
   - '^infrastructure/[^/]+/(agent-sandbox|agent-runtime|agent-router|agent-mcp|room-broker|kueue|kueue-queues|envoy-gateway|envoy-gateway-ratelimit|envoy-ai-gateway|llm-gateway|vllm-semantic-router|karpenter-nodepools-agents|karpenter-nodepools-gpu|runtimeclass-gvisor|runtimeclass-nvidia|agentgateway|agent-gateway|agentgateway-poc|ai-gateway)/'
-  - '^security/[^/]+/(agent-policies|agent-secrets|octo-sts|merge-gate-secrets|epis-llm|llm-models-preload)/'
+  - '^security/[^/]+/(agent-policies|agent-secrets|octo-sts|merge-gate-secrets|epis-llm|llm-models-preload|llm-policies)/'
   - '^tooling/[^/]+/(agent-factory|policy-bot|promptfoo)/'
   - '^observability/[^/]+/agent-platform/'
   - '^observability/base/runlore-factory/'
@@ -50,6 +50,8 @@ substitution_keys:
   # Contract version 10: Vertex AI from aws-0 through Workload Identity Federation.
   - gcp_project_id
   - gcp_vertex_wif_audience
+  # Contract version 11: the registry prefix of signed model weights.
+  - model_registry
 
 # H1: host sources a child may name. Since S3 every child reads the pinned artifact.
 host_sources:

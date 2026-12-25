@@ -159,6 +159,8 @@ FIXTURE_VARS = {
     # audience of the model gateway's external_account credential (ai-native-ref).
     "gcp_project_id": "ogenki-435905",
     "gcp_vertex_wif_audience": "//iam.googleapis.com/projects/323586397743/locations/global/workloadIdentityPools/aws-workloads/providers/aws-account",
+    # Both clusters: signed model weights (ai-native-ref). AWS value.
+    "model_registry": "123456789012.dkr.ecr.eu-west-3.amazonaws.com/xplane-models",
     "zone": "europe-west4-a",
     "network_name": "vpc-foobar",
     # Federated Route53 path (workstream 12). GCP-only: aws-0 authenticates to

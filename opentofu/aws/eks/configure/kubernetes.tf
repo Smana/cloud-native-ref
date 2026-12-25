@@ -124,6 +124,8 @@ resource "kubectl_manifest" "flux_cluster_vars" {
       # opentofu/shared/aws-gcp-federation/vertex.tf.
       gcp_project_id          = var.gcp_project_id
       gcp_vertex_wif_audience = var.gcp_vertex_wif_audience
+      # Signed model weights (opentofu/aws/model-registry's `registry` output; contract H3).
+      model_registry = "${data.aws_caller_identity.this.account_id}.dkr.ecr.${var.region}.amazonaws.com/xplane-models"
     }
   })
   server_side_apply = true
