@@ -71,6 +71,12 @@ locals {
       # SP3: policy-bot's store, the merge-gate mount and nothing else (R44).
       policies = ["default", "merge-gate-secrets"]
     }
+    ai-gateway-keys = {
+      service_account = "ai-gateway-keys"
+      namespace       = "ai-gateway"
+      # Writes generated client keys under platform/ai-gateway/clients/ only (S10).
+      policies = ["default", "ai-gateway-keys"]
+    }
   }
 }
 

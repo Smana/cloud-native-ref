@@ -3,8 +3,8 @@
 # check-ai-boundary.py. `ai_paths` is §1's move list: S2's `git filter-repo` takes the same
 # list, so a path added here is a path that moves.
 ai_paths:
-  - '^clusters/[^/]+-(ai-gateway|llm-platform|agent-platform)/'
-  - '^infrastructure/[^/]+/(agent-sandbox|agent-runtime|agent-router|agent-mcp|room-broker|kueue|kueue-queues|envoy-gateway|envoy-gateway-ratelimit|envoy-ai-gateway|llm-gateway|vllm-semantic-router|karpenter-nodepools-agents|karpenter-nodepools-gpu|runtimeclass-gvisor|runtimeclass-nvidia|agentgateway|agent-gateway|agentgateway-poc)/'
+  - '^clusters/[^/]+-(agentgateway-system|ai-gateway|llm-platform|agent-platform)/'
+  - '^infrastructure/[^/]+/(agent-sandbox|agent-runtime|agent-router|agent-mcp|room-broker|kueue|kueue-queues|envoy-gateway|envoy-gateway-ratelimit|envoy-ai-gateway|llm-gateway|vllm-semantic-router|karpenter-nodepools-agents|karpenter-nodepools-gpu|runtimeclass-gvisor|runtimeclass-nvidia|agentgateway|agent-gateway|agentgateway-poc|ai-gateway)/'
   - '^security/[^/]+/(agent-policies|agent-secrets|octo-sts|merge-gate-secrets|epis-llm|llm-models-preload)/'
   - '^tooling/[^/]+/(agent-factory|policy-bot|promptfoo)/'
   - '^observability/[^/]+/agent-platform/'
@@ -15,7 +15,7 @@ ai_paths:
   - '^flux/sources/(gitrepo-agent-sandbox|ocirepo-agent-factory|ocirepo-envoy-ai-gateway|ocirepo-envoy-ai-gateway-crds|ocirepo-envoy-gateway|ocirepo-kueue|ocirepo-vllm-semantic-router|ocirepo-inferencepool|ocirepo-flux-operator-mcp|helmrepo-open-telemetry)\.yaml$'
 
 # H1: the umbrellas are host objects whose spec.path is their cluster's child directory.
-umbrellas: [ai-gateway, llm-platform, agent-platform]
+umbrellas: [agentgateway-system, ai-gateway, llm-platform, agent-platform]
 
 # H2: host Kustomizations a child may name in dependsOn.
 host_kustomizations:

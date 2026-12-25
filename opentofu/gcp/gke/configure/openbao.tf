@@ -48,6 +48,12 @@ locals {
       # SP3: policy-bot's store, the merge-gate mount and nothing else (R44).
       policies = ["default", "merge-gate-secrets"]
     }
+    ai-gateway-keys = {
+      service_account = "ai-gateway-keys"
+      namespace       = "ai-gateway"
+      # Writes generated client keys under platform/ai-gateway/clients/ only (S10).
+      policies = ["default", "ai-gateway-keys"]
+    }
   }
 }
 
@@ -71,8 +77,8 @@ resource "vault_jwt_auth_backend_role" "cluster" {
   # client passing `token_type=batch` on login would get an unrevocable,
   # non-leased token and the enforcement this comment describes would not exist.
   # `service` refuses the request instead. This mount's clients are
-  # `cert-manager`, `external-secrets`, `openbao-snapshot`, `agents-secrets` and
-  # `merge-gate-secrets` -- a compromised ServiceAccount token for any of them could otherwise mint a
+  # `cert-manager`, `external-secrets`, `openbao-snapshot`, `agents-secrets`,
+  # `merge-gate-secrets` and `ai-gateway-keys` -- a compromised ServiceAccount token for any of them could otherwise mint a
   # token no operator can revoke. Same value, and the same reason, as the AWS
   # twin in opentofu/aws/eks/configure/openbao.tf -- the two must not drift.
   token_type = "service"

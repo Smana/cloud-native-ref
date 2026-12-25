@@ -38,7 +38,11 @@ def covered(path):
 
 # The children live in ai-native-ref since AI split S3: read them from the pinned artifact that
 # scripts/ci/ai-overlay.sh pulls.
-children = sorted(glob.glob(os.path.join(root, ".ai-artifact", "clusters", "*-agent-platform", "*.yaml")))
+children = sorted(
+    p
+    for umbrella in ("*-agent-platform", "*-agentgateway-system")
+    for p in glob.glob(os.path.join(root, ".ai-artifact", "clusters", umbrella, "*.yaml"))
+)
 if not children:
     print("note: no .ai-artifact/ (run scripts/ci/ai-overlay.sh): agent-platform child paths not checked",
           file=sys.stderr)

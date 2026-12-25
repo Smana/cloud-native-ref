@@ -52,5 +52,18 @@ grep -q 'merge-gate-secrets = {' "$ROOT/opentofu/gcp/gke/configure/openbao.tf" |
 grep -q '^      path: "agents"$' "$ROOT/security/base/agent-secrets/secretstore.yaml" || fail "the agents-secrets SecretStore is not on the agents mount"
 grep -rqs 'key: agents/' "$ROOT/security/base/octo-sts" "$ROOT/infrastructure/base/agent-router" && fail "an ExternalSecret still carries the old agents/ prefix"
 
+# ai-gateway's client keys: the only store that writes, on one prefix, from one ServiceAccount.
+for cloud in aws gcp; do
+  f="$ROOT/opentofu/$cloud/openbao/management/policies/ai-gateway-keys.hcl"
+  [ -f "$f" ] || { fail "$cloud: policies/ai-gateway-keys.hcl is missing"; continue; }
+  grep -E '^[[:space:]]*path "' "$f" | grep -vE '"(platform/(data|metadata)/ai-gateway/clients/\*|auth/token/(lookup|renew)-self)"' \
+    && fail "$cloud: ai-gateway-keys grants a path outside platform/ai-gateway/clients/"
+done
+grep -A3 'ai-gateway-keys = {' "$ROOT/opentofu/aws/eks/configure/openbao.tf" | grep -q 'namespace *= "ai-gateway"' || fail "aws: no ai-gateway-keys role"
+grep -A3 'ai-gateway-keys = {' "$ROOT/opentofu/gcp/gke/configure/openbao.tf" | grep -q 'namespace *= "ai-gateway"' || fail "gcp: no ai-gateway-keys role"
+for f in "$ROOT"/opentofu/aws/openbao/management/policies/external-secrets.hcl "$ROOT"/opentofu/shared/modules/openbao-store-of-record/policies/external-secrets.hcl; do
+  grep -A1 'path "platform/' "$f" | grep -E 'create|update|delete' && fail "$f: the shared store must stay read-only"
+done
+
 [ "$fails" -eq 0 ] || exit 1
 echo PASS

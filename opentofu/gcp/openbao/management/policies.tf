@@ -37,3 +37,11 @@ resource "vault_policy" "merge_gate_secrets" {
   name   = "merge-gate-secrets"
   policy = file("${path.module}/policies/merge-gate-secrets.hcl")
 }
+
+# ai-gateway's own store (SecretStore ai-gateway/ai-gateway-keys): writes generated client keys
+# under `platform/ai-gateway/clients/` only. Attached to the `ai-gateway-keys` role on jwt/gcp-0
+# by NAME, like `agents-secrets`.
+resource "vault_policy" "ai_gateway_keys" {
+  name   = "ai-gateway-keys"
+  policy = file("${path.module}/policies/ai-gateway-keys.hcl")
+}

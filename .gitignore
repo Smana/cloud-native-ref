@@ -166,6 +166,7 @@ __pycache__/
 # and links against it; they are never committed here. Keep in step with `ai_paths` in
 # scripts/ci/flux-schema/ai-boundary.yaml.
 /.ai-artifact/
+/clusters/*-agentgateway-system/
 /clusters/*-ai-gateway/
 /clusters/*-llm-platform/
 /clusters/*-agent-platform/
@@ -188,6 +189,7 @@ __pycache__/
 /infrastructure/*/agentgateway/
 /infrastructure/*/agent-gateway/
 /infrastructure/*/agentgateway-poc/
+/infrastructure/*/ai-gateway/
 /security/*/agent-policies/
 /security/*/agent-secrets/
 /security/*/octo-sts/

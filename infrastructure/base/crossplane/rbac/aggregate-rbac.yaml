@@ -153,6 +153,9 @@ rules:
   - apiGroups: ["aigateway.envoyproxy.io"]
     resources: ["aigatewayroutes", "aigatewayroutes/status", "aiservicebackends", "aiservicebackends/status"]
     verbs: ["*"]
+  - apiGroups: ["agentgateway.dev"]
+    resources: ["agentgatewaymodels", "agentgatewaymodels/status", "agentgatewaybackends", "agentgatewaybackends/status"]
+    verbs: ["*"]
   # SPEC-004: the endpointPicker path renders a per-claim Flux HelmRelease
   # (chart `inferencepool`) plus its own CiliumNetworkPolicy + VMServiceScrape
   # (both already covered by the cilium.io / operator.victoriametrics.com
