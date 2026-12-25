@@ -42,9 +42,10 @@ approval_rules:
           - '(^|/)(AGENTS|CLAUDE)\.md$'
           - '^\.(agents|claude)/'
           - '^clusters/[^/]+-agent-platform/'
+          - '^clusters/[^/]+-agentgateway-system/'
           - '^clusters/[^/]+/agent-platform\.yaml$'
           - '^flux/sources/ocirepo-ai-native-ref\.yaml$'  # the AI platform pin (AI split S3, design §4)
-          - '^clusters/[^/]+/(ai-gateway|llm-platform)\.yaml$'  # the other two umbrellas: sourceRef and path pick what applies
+          - '^clusters/[^/]+/(agentgateway-system|ai-gateway|llm-platform)\.yaml$'  # the other three umbrellas: sourceRef and path pick what applies
           - '^clusters/[^/]+/flux/flux-sources\.yaml$'  # aws-0 un-suspends the pin here
           - '^\.gitignore$'  # keeps the AI paths out of this tree
           - '^scripts/ci/ai-overlay\.sh$'  # what CI renders the AI paths from
@@ -60,7 +61,7 @@ approval_rules:
           - '^tooling/base/(agent-factory|policy-bot)/'
           - '^tooling/(aws-0|gcp-0)/(agent-factory|policy-bot)/'
           - '^flux/sources/ocirepo-(agent-factory|kueue)\.yaml$'
-          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$'
+          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets|ai-gateway-keys)\.hcl)$'
           - '^opentofu/(aws/eks|gcp/gke)/configure/openbao\.tf$'
           - '^scripts/ci/check-(policy-gate-coverage|workflow-secrets)\.sh$'
           - '^infrastructure/base/crossplane/configuration-(aws|gcp)/'  # selects the AgentRun composition and the harness digest (AI split S0)
@@ -86,9 +87,10 @@ approval_rules:
           - '(^|/)(AGENTS|CLAUDE)\.md$'
           - '^\.(agents|claude)/'
           - '^clusters/[^/]+-agent-platform/'
+          - '^clusters/[^/]+-agentgateway-system/'
           - '^clusters/[^/]+/agent-platform\.yaml$'
           - '^flux/sources/ocirepo-ai-native-ref\.yaml$'  # the AI platform pin (AI split S3, design §4)
-          - '^clusters/[^/]+/(ai-gateway|llm-platform)\.yaml$'  # the other two umbrellas: sourceRef and path pick what applies
+          - '^clusters/[^/]+/(agentgateway-system|ai-gateway|llm-platform)\.yaml$'  # the other three umbrellas: sourceRef and path pick what applies
           - '^clusters/[^/]+/flux/flux-sources\.yaml$'  # aws-0 un-suspends the pin here
           - '^\.gitignore$'  # keeps the AI paths out of this tree
           - '^scripts/ci/ai-overlay\.sh$'  # what CI renders the AI paths from
@@ -104,7 +106,7 @@ approval_rules:
           - '^tooling/base/(agent-factory|policy-bot)/'
           - '^tooling/(aws-0|gcp-0)/(agent-factory|policy-bot)/'
           - '^flux/sources/ocirepo-(agent-factory|kueue)\.yaml$'
-          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$'
+          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets|ai-gateway-keys)\.hcl)$'
           - '^opentofu/(aws/eks|gcp/gke)/configure/openbao\.tf$'
           - '^scripts/ci/check-(policy-gate-coverage|workflow-secrets)\.sh$'
           - '^infrastructure/base/crossplane/configuration-(aws|gcp)/'  # selects the AgentRun composition and the harness digest (AI split S0)
@@ -141,9 +143,10 @@ approval_rules:
           - '(^|/)(AGENTS|CLAUDE)\.md$'
           - '^\.(agents|claude)/'
           - '^clusters/[^/]+-agent-platform/'
+          - '^clusters/[^/]+-agentgateway-system/'
           - '^clusters/[^/]+/agent-platform\.yaml$'
           - '^flux/sources/ocirepo-ai-native-ref\.yaml$'  # the AI platform pin (AI split S3, design §4)
-          - '^clusters/[^/]+/(ai-gateway|llm-platform)\.yaml$'  # the other two umbrellas: sourceRef and path pick what applies
+          - '^clusters/[^/]+/(agentgateway-system|ai-gateway|llm-platform)\.yaml$'  # the other three umbrellas: sourceRef and path pick what applies
           - '^clusters/[^/]+/flux/flux-sources\.yaml$'  # aws-0 un-suspends the pin here
           - '^\.gitignore$'  # keeps the AI paths out of this tree
           - '^scripts/ci/ai-overlay\.sh$'  # what CI renders the AI paths from
@@ -159,7 +162,7 @@ approval_rules:
           - '^tooling/base/(agent-factory|policy-bot)/'
           - '^tooling/(aws-0|gcp-0)/(agent-factory|policy-bot)/'
           - '^flux/sources/ocirepo-(agent-factory|kueue)\.yaml$'
-          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$'
+          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets|ai-gateway-keys)\.hcl)$'
           - '^opentofu/(aws/eks|gcp/gke)/configure/openbao\.tf$'
           - '^scripts/ci/check-(policy-gate-coverage|workflow-secrets)\.sh$'
           - '^infrastructure/base/crossplane/configuration-(aws|gcp)/'  # selects the AgentRun composition and the harness digest (AI split S0)
@@ -194,9 +197,10 @@ approval_rules:
           - '(^|/)(AGENTS|CLAUDE)\.md$'
           - '^\.(agents|claude)/'
           - '^clusters/[^/]+-agent-platform/'
+          - '^clusters/[^/]+-agentgateway-system/'
           - '^clusters/[^/]+/agent-platform\.yaml$'
           - '^flux/sources/ocirepo-ai-native-ref\.yaml$'  # the AI platform pin (AI split S3, design §4)
-          - '^clusters/[^/]+/(ai-gateway|llm-platform)\.yaml$'  # the other two umbrellas: sourceRef and path pick what applies
+          - '^clusters/[^/]+/(agentgateway-system|ai-gateway|llm-platform)\.yaml$'  # the other three umbrellas: sourceRef and path pick what applies
           - '^clusters/[^/]+/flux/flux-sources\.yaml$'  # aws-0 un-suspends the pin here
           - '^\.gitignore$'  # keeps the AI paths out of this tree
           - '^scripts/ci/ai-overlay\.sh$'  # what CI renders the AI paths from
@@ -212,7 +216,7 @@ approval_rules:
           - '^tooling/base/(agent-factory|policy-bot)/'
           - '^tooling/(aws-0|gcp-0)/(agent-factory|policy-bot)/'
           - '^flux/sources/ocirepo-(agent-factory|kueue)\.yaml$'
-          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$'
+          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets|ai-gateway-keys)\.hcl)$'
           - '^opentofu/(aws/eks|gcp/gke)/configure/openbao\.tf$'
           - '^scripts/ci/check-(policy-gate-coverage|workflow-secrets)\.sh$'
           - '^infrastructure/base/crossplane/configuration-(aws|gcp)/'  # selects the AgentRun composition and the harness digest (AI split S0)
@@ -243,9 +247,10 @@ approval_rules:
           - '(^|/)(AGENTS|CLAUDE)\.md$'
           - '^\.(agents|claude)/'
           - '^clusters/[^/]+-agent-platform/'
+          - '^clusters/[^/]+-agentgateway-system/'
           - '^clusters/[^/]+/agent-platform\.yaml$'
           - '^flux/sources/ocirepo-ai-native-ref\.yaml$'  # the AI platform pin (AI split S3, design §4)
-          - '^clusters/[^/]+/(ai-gateway|llm-platform)\.yaml$'  # the other two umbrellas: sourceRef and path pick what applies
+          - '^clusters/[^/]+/(agentgateway-system|ai-gateway|llm-platform)\.yaml$'  # the other three umbrellas: sourceRef and path pick what applies
           - '^clusters/[^/]+/flux/flux-sources\.yaml$'  # aws-0 un-suspends the pin here
           - '^\.gitignore$'  # keeps the AI paths out of this tree
           - '^scripts/ci/ai-overlay\.sh$'  # what CI renders the AI paths from
@@ -261,7 +266,7 @@ approval_rules:
           - '^tooling/base/(agent-factory|policy-bot)/'
           - '^tooling/(aws-0|gcp-0)/(agent-factory|policy-bot)/'
           - '^flux/sources/ocirepo-(agent-factory|kueue)\.yaml$'
-          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets)\.hcl)$'
+          - '^opentofu/(aws|gcp)/openbao/management/(mounts\.tf|policies/(agents-secrets|merge-gate-secrets|external-secrets|ai-gateway-keys)\.hcl)$'
           - '^opentofu/(aws/eks|gcp/gke)/configure/openbao\.tf$'
           - '^scripts/ci/check-(policy-gate-coverage|workflow-secrets)\.sh$'
           - '^infrastructure/base/crossplane/configuration-(aws|gcp)/'  # selects the AgentRun composition and the harness digest (AI split S0)

@@ -76,3 +76,11 @@ resource "vault_policy" "merge_gate_secrets" {
   name   = "merge-gate-secrets"
   policy = file("policies/merge-gate-secrets.hcl")
 }
+
+# ai-gateway's own store (SecretStore ai-gateway/ai-gateway-keys): writes generated client keys
+# under `platform/ai-gateway/clients/` only. Bound to the JWT role `ai-gateway-keys` in
+# eks/configure by name.
+resource "vault_policy" "ai_gateway_keys" {
+  name   = "ai-gateway-keys"
+  policy = file("policies/ai-gateway-keys.hcl")
+}

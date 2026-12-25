@@ -41,6 +41,7 @@ spec:
                 # Keep in lockstep with the stacks in apps/stacks.yaml.
                 values:
                   - agent-system # the rooms UI (SP2)
+                  - ai-gateway
                   - apps
                   - demo
                   - envoy-ai-gateway-system

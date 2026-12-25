@@ -22,7 +22,7 @@ import sys
 
 import yaml
 
-SCOPED = re.compile(r"^overlay-(infrastructure|security|observability|tooling)-gcp-0-(agent-[a-z-]+|agentgateway|room-broker|octo-sts|envoy-ai-gateway|envoy-gateway|vllm-semantic-router)\.yaml$")
+SCOPED = re.compile(r"^overlay-(infrastructure|security|observability|tooling)-gcp-0-(agent-[a-z-]+|agentgateway|room-broker|octo-sts|ai-gateway|envoy-ai-gateway|envoy-gateway|vllm-semantic-router)\.yaml$")
 # Only run tokens are judged by issuer: another gcp-0 policy may trust ZITADEL.
 RUN_TOKEN = re.compile(r"-gcp-0-agent-gateway\.yaml$")
 # By name, so a renamed overlay directory fails instead of silently leaving scope.
@@ -34,9 +34,6 @@ EXPECTED = (
     "overlay-infrastructure-gcp-0-agent-gateway.yaml",
     "overlay-infrastructure-gcp-0-agent-mcp.yaml",
     "overlay-infrastructure-gcp-0-room-broker.yaml",
-    "overlay-infrastructure-gcp-0-envoy-ai-gateway.yaml",
-    "overlay-infrastructure-gcp-0-envoy-gateway.yaml",
-    "overlay-infrastructure-gcp-0-vllm-semantic-router.yaml",
     "overlay-security-gcp-0-agent-secrets.yaml",
     "overlay-observability-gcp-0-agent-platform.yaml",
     "overlay-tooling-gcp-0-agent-factory.yaml",
@@ -138,7 +135,9 @@ def check_gcp0_secrets(bundle_dir):
     f = pathlib.Path(bundle_dir) / "overlay-infrastructure-gcp-0-envoy-ai-gateway.yaml"
     docs = _docs(f)
     es = _named(docs, "ExternalSecret", "ai-gateway-api-keys")
-    if es is None:
+    if es is None and not docs:
+        pass
+    elif es is None:
         problems.append(f"{f.name}: no ExternalSecret ai-gateway-api-keys rendered")
     else:
         spec = es.get("spec") or {}

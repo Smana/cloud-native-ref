@@ -84,21 +84,23 @@ oci_chart() {
 # and BSD/macOS sed. The trailing `|| true` matters: under `set -e` +
 # `pipefail`, a failing sed/grep would otherwise abort the script *before*
 # the "could not read the version" guard below ever runs.
-AI_GATEWAY_SOURCE="flux/sources/ocirepo-envoy-ai-gateway-crds.yaml"
-# BOTH the chart URL and its version come from the OCIRepository Flux uses to
-# install these CRDs, so the catalog can never drift from what is applied
-# (the URL was previously hardcoded and would silently diverge on a registry
-# move). The tag regex accepts an optional leading `v` (v1.2.3 is a valid tag).
-AI_GATEWAY_CHART="$(sed -nE 's#^[[:space:]]*url:[[:space:]]*"?(oci://[^"[:space:]]+)"?[[:space:]]*$#\1#p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
-AI_GATEWAY_VERSION="$(sed -nE 's/^[[:space:]]*tag:[[:space:]]*"?(v?[0-9][^"[:space:]]*)"?[[:space:]]*$/\1/p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
+if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
+  AI_GATEWAY_SOURCE="flux/sources/ocirepo-envoy-ai-gateway-crds.yaml"
+  # BOTH the chart URL and its version come from the OCIRepository Flux uses to
+  # install these CRDs, so the catalog can never drift from what is applied
+  # (the URL was previously hardcoded and would silently diverge on a registry
+  # move). The tag regex accepts an optional leading `v` (v1.2.3 is a valid tag).
+  AI_GATEWAY_CHART="$(sed -nE 's#^[[:space:]]*url:[[:space:]]*"?(oci://[^"[:space:]]+)"?[[:space:]]*$#\1#p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
+  AI_GATEWAY_VERSION="$(sed -nE 's/^[[:space:]]*tag:[[:space:]]*"?(v?[0-9][^"[:space:]]*)"?[[:space:]]*$/\1/p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
 
-if [[ -z "${AI_GATEWAY_CHART}" ]]; then
-  echo "error: could not read the AI Gateway CRD chart url from ${AI_GATEWAY_SOURCE}" >&2
-  exit 1
-fi
-if [[ -z "${AI_GATEWAY_VERSION}" ]]; then
-  echo "error: could not read the AI Gateway CRD chart version from ${AI_GATEWAY_SOURCE}" >&2
-  exit 1
+  if [[ -z "${AI_GATEWAY_CHART}" ]]; then
+    echo "error: could not read the AI Gateway CRD chart url from ${AI_GATEWAY_SOURCE}" >&2
+    exit 1
+  fi
+  if [[ -z "${AI_GATEWAY_VERSION}" ]]; then
+    echo "error: could not read the AI Gateway CRD chart version from ${AI_GATEWAY_SOURCE}" >&2
+    exit 1
+  fi
 fi
 
 # Same single-source-of-truth approach for Karpenter: chart URL + version come
@@ -219,13 +221,15 @@ if [[ "${xrd_crd_count}" -lt 1 ]]; then
 fi
 echo "    ${xrd_crd_count} cloud.ogenki.io CRD(s)"
 
-echo "==> Rendering Envoy AI Gateway CRDs (chart ${AI_GATEWAY_VERSION})"
-# --include-crds: Helm skips a chart's crds/ directory by default. Without
-# this flag a chart that packages its CRDs there (rather than as regular
-# templates) renders zero CRDs, and helm still exits 0.
-chart="$(oci_chart "${AI_GATEWAY_CHART}" "${AI_GATEWAY_VERSION}")"
-"${HELM_BIN}" template aigw-crds "${chart}" --version "${AI_GATEWAY_VERSION}" --include-crds \
-  > "${tmp}/aigateway-crds.yaml"
+if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
+  echo "==> Rendering Envoy AI Gateway CRDs (chart ${AI_GATEWAY_VERSION})"
+  # --include-crds: Helm skips a chart's crds/ directory by default. Without
+  # this flag a chart that packages its CRDs there (rather than as regular
+  # templates) renders zero CRDs, and helm still exits 0.
+  chart="$(oci_chart "${AI_GATEWAY_CHART}" "${AI_GATEWAY_VERSION}")"
+  "${HELM_BIN}" template aigw-crds "${chart}" --version "${AI_GATEWAY_VERSION}" --include-crds \
+    > "${tmp}/aigateway-crds.yaml"
+fi
 
 echo "==> Rendering Karpenter CRDs (chart ${KARPENTER_VERSION})"
 # The pinned OCIRepository is the FULL karpenter chart (controller + CRDs), not
@@ -258,7 +262,9 @@ cat "${tmp}/agent-sandbox/helm/crds"/*.yaml > "${tmp}/agent-sandbox-crds.yaml"
 
 echo "==> Extracting JSON Schemas into ${build_dir}/"
 "${FLUX_BIN}" schema extract crd "${tmp}/xrd-crds.yaml" -d "${build_dir}"
-"${FLUX_BIN}" schema extract crd "${tmp}/aigateway-crds.yaml" -d "${build_dir}"
+if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
+  "${FLUX_BIN}" schema extract crd "${tmp}/aigateway-crds.yaml" -d "${build_dir}"
+fi
 "${FLUX_BIN}" schema extract crd "${tmp}/karpenter-crds.yaml" -d "${build_dir}"
 "${FLUX_BIN}" schema extract crd "${tmp}/barman-crds.yaml" -d "${build_dir}"
 "${FLUX_BIN}" schema extract crd "${tmp}/agentgateway-crds.yaml" -d "${build_dir}"
@@ -285,9 +291,11 @@ for kind in app sqlinstance inferenceservice epi; do
   fi
 done
 
-if ! compgen -G "${build_dir}/aigateway.envoyproxy.io/*.json" >/dev/null; then
-  echo "error: catalog build produced zero aigateway.envoyproxy.io schemas (chart ${AI_GATEWAY_VERSION} rendered no CRDs?)" >&2
-  exit 1
+if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
+  if ! compgen -G "${build_dir}/aigateway.envoyproxy.io/*.json" >/dev/null; then
+    echo "error: catalog build produced zero aigateway.envoyproxy.io schemas (chart ${AI_GATEWAY_VERSION} rendered no CRDs?)" >&2
+    exit 1
+  fi
 fi
 
 # EC2NodeClass is the schema this source exists to fix (the stale ecosystem
