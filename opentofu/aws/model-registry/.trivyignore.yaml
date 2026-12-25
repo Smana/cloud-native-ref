@@ -1,0 +1,7 @@
+# Per-stack ignorefile run by Terramate scripts:
+#   trivy config --exit-code=1 --ignorefile=./.trivyignore.yaml .
+misconfigurations:
+  - id: AVD-AWS-0033
+    statement: "Customer-managed KMS key is not needed; repositories hold public model weights encrypted with AES256."
+  - id: AVD-AWS-0030
+    statement: "Scan on push is omitted; weights images hold static safetensors/JSON files with no OS packages or executables."
