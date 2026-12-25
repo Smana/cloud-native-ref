@@ -27,7 +27,9 @@ stack {
     # publish workforce_pool_id before the pool exists, and stage 3's audience
     # reconciliation then finds no provider and skips. It self-heals on a later
     # sync, but silently, with RBAC bindings matching nobody in between.
-    "/opentofu/gcp/workforce-identity"
+    "/opentofu/gcp/workforce-identity",
+    # registry.tf binds reader IAM directly onto the xplane-models repository.
+    "/opentofu/gcp/model-registry",
   ]
 
   tags = [

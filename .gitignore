@@ -196,6 +196,7 @@ __pycache__/
 /security/*/merge-gate-secrets/
 /security/*/epis-llm/
 /security/*/llm-models-preload/
+/security/*/llm-policies/
 /tooling/*/agent-factory/
 /tooling/*/policy-bot/
 /tooling/*/promptfoo/

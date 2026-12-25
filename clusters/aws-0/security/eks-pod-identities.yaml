@@ -34,6 +34,10 @@ spec:
       kind: EPI
       name: xplane-harbor
       namespace: tooling
+    - apiVersion: cloud.ogenki.io/v1alpha1
+      kind: EPI
+      name: xplane-kyverno
+      namespace: security
     # xplane-llm-models-preload is gated by the LLM umbrella Kustomization;
     # health-checked by clusters/aws-0/llm-platform/security-llm-epi.yaml instead.
     - apiVersion: cloud.ogenki.io/v1alpha1
