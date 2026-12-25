@@ -10,6 +10,7 @@ resource "google_project_service" "artifactregistry" {
 }
 
 resource "google_artifact_registry_repository" "models" {
+  # checkov:skip=CKV_GCP_84:Google-managed encryption is sufficient for public model weights; a CMEK would add key-policy overhead on every node and Kyverno pull.
   project       = var.project_id
   location      = var.location
   repository_id = "xplane-models"
@@ -36,13 +37,14 @@ resource "google_iam_workload_identity_pool" "github" {
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
+  # checkov:skip=CKV_GCP_125:False positive. attribute_condition pins assertion.repository, assertion.job_workflow_ref, and assertion.ref to refs/heads/main; Checkov does not evaluate interpolated conditions.
   project                            = var.project_id
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
   display_name                       = "GitHub"
 
   attribute_mapping   = { "google.subject" = "assertion.sub" }
-  attribute_condition = "assertion.job_workflow_ref == \"${local.workflow}\" && assertion.ref == \"refs/heads/main\""
+  attribute_condition = "assertion.repository == \"${var.github_repository}\" && assertion.job_workflow_ref == \"${local.workflow}\" && assertion.ref == \"refs/heads/main\""
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

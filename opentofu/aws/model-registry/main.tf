@@ -11,6 +11,8 @@ data "aws_iam_openid_connect_provider" "github" {
 }
 
 resource "aws_ecr_repository" "model" {
+  # checkov:skip=CKV_AWS_136:AWS-managed AES256 encryption matches AVD-AWS-0033 in .trivyignore.yaml; weights are public checkpoints, not secrets.
+  # checkov:skip=CKV_AWS_163:Weights images hold only safetensors and JSON files (no OS packages), matching AVD-AWS-0030 in .trivyignore.yaml.
   for_each = var.models
 
   name                 = "${var.prefix}/${each.key}"
