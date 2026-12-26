@@ -11,7 +11,10 @@ spec:
         name: runlore
         namespace: runlore
     # Read-only AWS access for the RunLore SRE agent's cloud provider:
-    # CloudTrail "what changed" + EC2/ASG/EKS resource health. No mutating actions.
+    # CloudTrail "what changed" + EC2/ASG/EKS resource health.
+    # One write: RunLore's ledger backup, this cluster's object only, and no delete
+    # (observability/base/runlore/scripts/ledger-backup.sh). ListBucket is what tells
+    # "no copy yet" from a refused read.
     policyDocument: |
         {
             "Version": "2012-10-17",
@@ -38,6 +41,28 @@ spec:
                         "eks:ListNodegroups"
                     ],
                     "Resource": "*"
+                },
+                {
+                    "Sid": "LedgerBackupList",
+                    "Effect": "Allow",
+                    "Action": [
+                        "s3:ListBucket"
+                    ],
+                    "Resource": "arn:aws:s3:::${region}-ogenki-runlore-ledger",
+                    "Condition": {
+                        "StringEquals": {
+                            "s3:prefix": "${cluster_name}/outcomes.jsonl"
+                        }
+                    }
+                },
+                {
+                    "Sid": "LedgerBackupReadWrite",
+                    "Effect": "Allow",
+                    "Action": [
+                        "s3:GetObject",
+                        "s3:PutObject"
+                    ],
+                    "Resource": "arn:aws:s3:::${region}-ogenki-runlore-ledger/${cluster_name}/outcomes.jsonl"
                 }
             ]
         }
