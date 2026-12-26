@@ -10,14 +10,16 @@ spec:
     - name: karpenter
       rules:
         - alert: KarpenterCanNotRegisterNewNodes
-          expr: sum by (nodepool) (karpenter_nodeclaims_launched) - sum by (nodepool)(karpenter_nodeclaims_registered) != 0
-          for: 15m
+          # NodeNotFound: the instance was launched and its node has not joined. Karpenter deletes
+          # such a NodeClaim after 15m (RegistrationTimeout), so `for` must stay below that.
+          expr: max by (nodepool) (label_replace(operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound"}, "nodepool", "$1", "karpenter_sh_nodepool", "(.+)"))
+          for: 10m
           labels:
             severity: warning
           annotations:
             summary: Problem with registering new nodes in the cluster.
             description: |
-              Karpenter in the nodepool {{ $labels.nodepool }} launched new nodes, but some of the nodes did not register in the cluster during 15 minutes.
+              Karpenter in the nodepool {{ $labels.nodepool }} launched nodes that did not register in the cluster within 10 minutes.
             runbook_url: "https://karpenter.sh/docs/troubleshooting/"
             dashboard: "https://grafana.${private_domain_name}/dashboards"
 
