@@ -1,14 +1,18 @@
-# runlore's GCP identity: read-only, and deliberately so.
+# runlore's GCP identity: read-only on the project, one write on one bucket.
 #
 # The AWS side binds an EKS Pod Identity (security/base/epis/runlore.yaml); this
 # is its GKE counterpart. A DIRECT PRINCIPAL binding, not GSA impersonation --
 # the chart's own docs warn that setting iam.gke.io/gcp-service-account is the
 # other model and would make a missing binding look like a bare 403.
 #
-# Four viewer roles, no writers. runlore's actions.mode is off: the only writes
-# it makes are knowledge-base pull requests on GitHub, never to the cloud
+# Four viewer roles on the project, no writers. runlore's actions.mode is off:
+# the agent writes knowledge-base pull requests on GitHub, nothing in the cloud
 # account. Its cloud tools read Cloud Logging, the Container API, metrics and
 # Compute.
+#
+# The one cloud write is the ledger backup (../../base/runlore/scripts/ledger-backup.sh),
+# granted on its bucket only: create and read, no delete. Both roles are already in
+# crossplane_bucket_grantable_roles.
 #
 # compute.viewer was added on 2026-08-28 after an investigation reported:
 #
@@ -37,3 +41,8 @@ spec:
     - "roles/container.viewer"
     - "roles/monitoring.viewer"
     - "roles/compute.viewer"
+  bucketRoles:
+    - bucket: ${project_id}-ogenki-runlore-ledger
+      role: roles/storage.objectCreator
+    - bucket: ${project_id}-ogenki-runlore-ledger
+      role: roles/storage.objectViewer
