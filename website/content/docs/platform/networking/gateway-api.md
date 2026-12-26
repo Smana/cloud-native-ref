@@ -21,7 +21,7 @@ Three roles, three resources:
   is set in the Cilium Helm values (no manifest for it in-repo), and
   `cilium-tailscale`, hand-authored in `infrastructure/base/gapi/tailscale-gatewayclass.yaml`
   because it needs a `parametersRef` to a `CiliumGatewayClassConfig`. The opt-in
-  AI platform brings its own, `envoy-ai-gateway` and `agentgateway`,
+  AI platform brings its own, `agentgateway`,
   documented on [airef.ogenki.io](https://airef.ogenki.io/docs/how-it-works/gateways/).
 - **`Gateway`** — listeners, hostnames, and TLS, owned by the platform.
   Every Gateway lives in the `infrastructure` namespace. The two Tailscale
@@ -77,10 +77,11 @@ allowedRoutes:
         - key: kubernetes.io/metadata.name
           operator: In
           values:
+            - agent-system
+            - ai-gateway
             - apps
             - demo
-            - envoy-ai-gateway-system
-            - envoy-gateway-system
+            - merge-gate
             - observability
             - tooling
 ```

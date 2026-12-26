@@ -26,7 +26,7 @@ name in CI and `mise.toml`.
 ## Why Terramate
 
 A platform with five-plus independent lifecycles (network, secrets, cluster
-bootstrap split into two internal stages, an opt-in LLM platform) doesn't fit
+bootstrap split into two internal stages, model registries) doesn't fit
 one OpenTofu root module. Terramate turns the separate stacks into one graph:
 
 - **Ordering** — each stack declares the stacks it runs `after` in its
@@ -41,8 +41,7 @@ one OpenTofu root module. Terramate turns the separate stacks into one graph:
   invocation may touch (`aws` by default, or `gcp`, `aws,gcp`, `all`). It is
   enforced in `scripts/provision/tm-provisioner.sh`, the wrapper every stack reaches
   OpenTofu through, so a single interception point covers the shared scripts and
-  every per-stack override. The AWS `llm-platform` stack keeps its own
-  `TM_LLM_PLATFORM_ENABLED` gate — that is a feature axis, not a cloud one.
+  every per-stack override.
 
 The alternative — running `tofu apply` by hand in each stack directory —
 still works; it just loses all four of the above and puts the ordering back

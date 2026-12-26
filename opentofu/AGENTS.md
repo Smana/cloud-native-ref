@@ -1,10 +1,10 @@
 # OpenTofu / Terramate
 
-16 stacks today. `cd opentofu && terramate list` is the source of truth, not this list:
+17 stacks today. `cd opentofu && terramate list` is the source of truth, not this list:
 
 ```
-aws/{network,eks/init,eks/configure,openbao/cluster,openbao/lineage,openbao/management,llm-platform}
-gcp/{network,gke/init,gke/configure,openbao/cluster,openbao/lineage,openbao/management,workforce-identity}
+aws/{network,eks/init,eks/configure,openbao/cluster,openbao/lineage,openbao/management,model-registry}
+gcp/{network,gke/init,gke/configure,openbao/cluster,openbao/lineage,openbao/management,workforce-identity,model-registry}
 shared/{tailscale,aws-gcp-federation}
 ```
 
@@ -35,13 +35,13 @@ other than tofu carry `${global.cloud_gate}` or `--tm-run`; the destructive ones
 `eks-prepare-destroy.sh` deletes every PVC.
 
 **Why not tags.** A tag filter has no committed default — `--no-tags` has to be typed, so a fresh
-clone or CI would get all 16 stacks, and `drift reconcile` runs `tofu apply -auto-approve`. Tags
+clone or CI would get all 17 stacks, and `drift reconcile` runs `tofu apply -auto-approve`. Tags
 remain right for *listing* (`terramate list --tags=gcp`), never for gating.
 
-## The other six `TM_*` gates
+## The other five `TM_*` gates
 
-`TM_CLOUD` is one of **seven** environment variables that decide what a run may do. The others are
-`TM_LLM_PLATFORM_ENABLED`, `TM_DESTROY_CONFIRMED`, `TM_LINEAGE_DESTROY`,
+`TM_CLOUD` is one of **six** environment variables that decide what a run may do. The others are
+`TM_DESTROY_CONFIRMED`, `TM_LINEAGE_DESTROY`,
 `TM_OPENBAO_SKIP_SNAPSHOT`, `TM_TAILNET_DESTROY` and `TM_FEDERATION_DESTROY`.
 
 The authoritative table — polarity, default-when-unset, and what each gates — is
@@ -49,24 +49,18 @@ The authoritative table — polarity, default-when-unset, and what each gates �
 It is deliberately not restated here: two copies of a safety table is how one of them goes stale,
 and an operator who cannot find `TM_LINEAGE_DESTROY` cannot destroy that stack at all.
 
-**The polarity is not uniform.** Five of the six authorise an action when set to `true`;
+**The polarity is not uniform.** Four of the five authorise an action when set to `true`;
 `TM_OPENBAO_SKIP_SNAPSHOT` *removes* the pre-destroy snapshot when `true`. A new gate follows the
 majority shape — `=true` authorises — and goes into that table in the same commit.
 
 ## Opt-in stacks
 
-Stacks tagged `opt-in` no-op unless an env var enables them: `aws/llm-platform` on
-`TM_LLM_PLATFORM_ENABLED`, every `gcp/*` stack on `TM_CLOUD` naming gcp. Their scripts are
-overridden in their own `workflows.tm.hcl`.
+Stacks tagged `opt-in` no-op unless an env var enables them (every `gcp/*` stack requires
+`TM_CLOUD` naming `gcp`).
 
 ```bash
-TM_LLM_PLATFORM_ENABLED=true terramate script run deploy
 terramate script run --no-tags=opt-in deploy   # CI / audit path
 ```
-
-Trade-off: opt-in scripts use a single bash heredoc and lose Terramate Cloud sync metadata
-(`sync_deployment` / `sync_preview`). Acceptable for branch-local stacks. The Kubernetes half of
-the same gate is in `clusters/AGENTS.md` — **both** must be released for an end-to-end deploy.
 
 ## EKS two-stage bootstrap
 

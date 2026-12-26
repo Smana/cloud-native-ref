@@ -71,7 +71,7 @@ thing that actually reaches the cluster:
 | Kinds | Source | Why not the hosted catalog |
 |---|---|---|
 | `cloud.ogenki.io/*` — `App`, `SQLInstance`, `EPI`, … | This repository's Crossplane XRDs | No public schema exists |
-| `aigateway.envoyproxy.io/*`, `agentgateway.dev/*` | Rendered from the chart version the AI artifact pins | Absent, or tracking upstream rather than the pin |
+| `agentgateway.dev/*` | Rendered from the chart version the AI artifact pins | Tracking upstream rather than the pin |
 | `karpenter.sh/*`, `karpenter.k8s.aws/*` | Rendered from the same OCI chart Flux installs | Present but stale: it predates fields in use |
 | `agents.x-k8s.io/*` (agent-sandbox) | Rendered from its Git repository | No chart is published |
 | `cloud.google.com/v1` `ComputeClass` | Vendored: `scripts/ci/flux-schema/vendored-crds/gke-computeclass.yaml` | GKE installs it itself and publishes no chart |

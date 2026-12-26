@@ -48,8 +48,8 @@ terramate script run deploy          # Deploy platform
 terramate script run drift detect    # Check drift
 
 # Individual stack
-cd opentofu/aws/<stack>   # network, eks/init, eks/configure, openbao/{lineage,cluster,management}, llm-platform
-cd opentofu/gcp/<stack>   # network, gke/init, gke/configure, openbao/{lineage,cluster,management}, workforce-identity
+cd opentofu/aws/<stack>   # network, eks/init, eks/configure, openbao/{lineage,cluster,management}, model-registry
+cd opentofu/gcp/<stack>   # network, gke/init, gke/configure, openbao/{lineage,cluster,management}, workforce-identity, model-registry
 cd opentofu/shared/<stack>  # tailscale, aws-gcp-federation
 tofu plan -var-file=variables.tfvars
 tofu apply -var-file=variables.tfvars
@@ -71,21 +71,20 @@ A comma list, so a third cloud needs no new keyword. Stacks under
 
 ## Environment gates (`TM_*`)
 
-Seven environment variables decide what a Terramate run is allowed to do. Six of
+Six environment variables decide what a Terramate run is allowed to do. Five of
 them protect something; **their polarity is not uniform**, so read the `=true`
 column rather than guessing from the name. `TM_OPENBAO_SKIP_SNAPSHOT` is the odd
 one out: it is the only gate where `true` *removes* a safety step rather than
 authorising an action.
 
-All six boolean gates compare against the exact string `true`. `TRUE`, `1` and
+All five boolean gates compare against the exact string `true`. `TRUE`, `1` and
 `yes` all read as unset — for the four destroy gates that means "stay skipped",
-which is the safe direction; for the two `=true`-to-act gates it means "keep the
+which is the safe direction; for `TM_OPENBAO_SKIP_SNAPSHOT` it means "keep the
 default behaviour".
 
 | Variable | `=true` | unset (the default) | Gates |
 |---|---|---|---|
 | `TM_CLOUD` | *not a boolean* — a comma list of lanes, or `all` | `aws`: AWS stacks run, GCP stacks echo `[skip]` and exit 0, `opentofu/shared/**` runs under every value | Every `tofu` call, via `scripts/provision/tm-provisioner.sh` behind `global.provisioner`; plus the non-tofu jobs that carry `--tm-run` or `${global.cloud_gate}` |
-| `TM_LLM_PLATFORM_ENABLED` | the stack's `deploy`/`preview`/`drift detect`/`destroy` run | `[skip]`, exit 0 — the platform is never built by a bare `terramate script run deploy` | `opentofu/aws/llm-platform/workflows.tm.hcl` |
 | `TM_DESTROY_CONFIRMED` | the y/n prompt is bypassed (this is the CI escape hatch) | prompts once on `/dev/tty`, cached 10 min so `--reverse destroy` asks once; **exits 1** when there is no tty | `scripts/ops/teardown/terramate-destroy-confirm.sh`, called first by every stack's `destroy` |
 | `TM_LINEAGE_DESTROY` | the four lineage-bearing stacks are destroyed | `[skip]`, exit 0 — a `--reverse destroy` sweep leaves the seal key, both snapshot buckets, the PKI mount and the JWT auth mounts standing | `destroy` in `opentofu/aws/openbao/{lineage,management}` and `opentofu/gcp/openbao/{lineage,management}` |
 | `TM_OPENBAO_SKIP_SNAPSHOT` | **inverted** — the CA fetch and the pre-destroy raft snapshot are skipped, and everything written since the last scheduled snapshot is lost | the snapshot is taken, and a failure aborts the destroy rather than stranding a node's data | `destroy` in `opentofu/{aws,gcp}/openbao/cluster`, and the `pre-destroy-snapshot` subcommand of `scripts/provision/openbao-config.sh` |
@@ -210,31 +209,6 @@ leftovers, and retries once while the VPC stands. A non-zero terramate exit
 beside `cloud: clean` comes from that retry failing on already-destroyed stacks
 (typically `opentofu/gcp/openbao/cluster`'s snapshot of a gone node): re-run
 with `TM_OPENBAO_SKIP_SNAPSHOT=true` only if the first pass's snapshot succeeded.
-
-## Opt-in stacks
-
-`opentofu/aws/llm-platform/` is tagged `opt-in` (see `opentofu/aws/llm-platform/workflows.tm.hcl`):
-its `deploy`/`preview`/`drift detect`/`destroy` scripts no-op unless enabled.
-
-```bash
-# Default: skipped
-terramate script run deploy
-
-# Opt-in for one invocation, any depth
-TM_LLM_PLATFORM_ENABLED=true terramate script run deploy
-
-# Target only this stack
-TM_LLM_PLATFORM_ENABLED=true terramate -C opentofu/aws/llm-platform script run deploy
-
-# CI / audit path — filter by tag, no env var needed
-terramate script run --no-tags=opt-in deploy
-terramate script run --tags=opt-in    deploy
-```
-
-The Kubernetes side of the LLM platform has its own gate — see
-[Repository Layout § Opt-in surfaces]({{< relref "/docs/reference/repository-layout.md" >}}).
-`TM_LLM_PLATFORM_ENABLED` is one of seven `TM_*` gates; the rest, and their
-polarities, are in [§ Environment gates](#environment-gates-tm_) above.
 
 ## Cluster access
 

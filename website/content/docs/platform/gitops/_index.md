@@ -167,7 +167,7 @@ the same way. Two keys deliberately hold differently-shaped values:
   lives; the node subnet on GCP, where its internal load balancer does. One
   `CiliumNetworkPolicy` (`security/base/openbao-snapshot/network-policy.yaml`)
   consumes it on both.
-- `${openbao_snapshot_secret}` and `${llm_hf_token_secret}` — the *name of a
+- `${openbao_snapshot_secret}` — the *name of a
   secret in the cloud's own secret store*, not a path in this repository, and
   the two stores disagree on what a name may contain: slash-delimited on AWS
   Secrets Manager, flat and dash-separated on GCP, because GCP Secret Manager

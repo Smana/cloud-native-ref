@@ -11,10 +11,9 @@ gcp-0 overlay so the render never sees gcp-0's values at all.
 
 Scope is the agent platform and the AI gateway. Other gcp-0 overlays legitimately
 name AWS (the Route53 federation) and are not judged here. Two checks reach past
-that scope because they are GKE-shape too: gcp-0's envoy-gateway must carry the
-rate-limit KVStore once llm-gateway's budgets are deployed, no gcp-0 chart CNP
-may reach the metadata server through `toEntities: host`, and no pod off the host
-network in a gcp-0 or base render may tolerate Cilium's startup taint (F2).
+that scope because they are GKE-shape too: no gcp-0 chart CNP may reach the
+metadata server through `toEntities: host`, and no pod off the host network in a
+gcp-0 or base render may tolerate Cilium's startup taint (F2).
 """
 import pathlib
 import re
@@ -22,7 +21,7 @@ import sys
 
 import yaml
 
-SCOPED = re.compile(r"^overlay-(infrastructure|security|observability|tooling)-gcp-0-(agent-[a-z-]+|agentgateway|room-broker|octo-sts|ai-gateway|envoy-ai-gateway|envoy-gateway|vllm-semantic-router)\.yaml$")
+SCOPED = re.compile(r"^overlay-(infrastructure|security|observability|tooling)-gcp-0-(agent-[a-z-]+|agentgateway|room-broker|octo-sts|ai-gateway)\.yaml$")
 # Only run tokens are judged by issuer: another gcp-0 policy may trust ZITADEL.
 RUN_TOKEN = re.compile(r"-gcp-0-agent-gateway\.yaml$")
 # By name, so a renamed overlay directory fails instead of silently leaving scope.
@@ -130,30 +129,8 @@ def _named(docs, kind, name):
 
 
 def check_gcp0_secrets(bundle_dir):
-    """The GP-24 and GP-26 patches applied: FORBIDDEN proves the AWS entry is gone, not what replaced it."""
+    """The GP-26 CA patches applied: FORBIDDEN proves the AWS entry is gone, not what replaced it."""
     problems = []
-    f = pathlib.Path(bundle_dir) / "overlay-infrastructure-gcp-0-envoy-ai-gateway.yaml"
-    docs = _docs(f)
-    es = _named(docs, "ExternalSecret", "ai-gateway-api-keys")
-    if es is None and not docs:
-        pass
-    elif es is None:
-        problems.append(f"{f.name}: no ExternalSecret ai-gateway-api-keys rendered")
-    else:
-        spec = es.get("spec") or {}
-        if "secretStoreRef" in spec or spec.get("data"):
-            problems.append(f"{f.name}: ai-gateway-api-keys still reads a secret store; gcp-0 generates its keys (GP-24)")
-        # Any other policy regenerates the keys on refresh and locks every client out.
-        if spec.get("refreshPolicy") != "CreatedOnce":
-            problems.append(f"{f.name}: ai-gateway-api-keys refreshPolicy is {spec.get('refreshPolicy')}, not CreatedOnce")
-        refs = [((s.get("sourceRef") or {}).get("generatorRef") or {}) for s in spec.get("dataFrom") or []]
-        passwords = {d["metadata"]["name"] for d in docs if d.get("kind") == "Password"}
-        if not refs:
-            problems.append(f"{f.name}: ai-gateway-api-keys has no generator")
-        for r in refs:
-            if r.get("kind") != "Password" or r.get("name") not in passwords:
-                problems.append(f"{f.name}: ai-gateway-api-keys generator {r.get('kind')}/{r.get('name')} "
-                                "is not a Password rendered beside it")
     # room-broker-ca is optional: judged while ai-native-ref still renders it, not required since
     # the run-controller cutover (ANR #376) left the broker without it.
     for overlay, name, required in (("overlay-security-gcp-0-agent-secrets.yaml", "openbao-ca", True),
@@ -166,19 +143,6 @@ def check_gcp0_secrets(bundle_dir):
         if keys != ["openbao-priv-gcp-ca-chain"]:
             problems.append(f"{f.name}: {name} reads {keys or 'nothing'}, not Secret Manager's openbao-priv-gcp-ca-chain (GP-26)")
     return problems
-
-
-def check_ratelimit(bundle_dir, root):
-    """llm-gateway's token budgets need the rate-limit service, whose backend is the KVStore."""
-    # Keyed on the path, not the name: renaming the child must not drop the check.
-    children = [d for f in sorted((pathlib.Path(root) / "clusters/gcp-0-ai-gateway").glob("*.yaml"))
-                for d in _docs(f) if d.get("kind") == "Kustomization"
-                and str((d.get("spec") or {}).get("path", "")).rstrip("/").endswith("/llm-gateway")]
-    f = pathlib.Path(bundle_dir) / "overlay-infrastructure-gcp-0-envoy-gateway.yaml"
-    if children and not any(d.get("kind") == "KVStore" for d in _docs(f)):
-        return [f"{f.name}: llm-gateway is an ai-gateway child but gcp-0's envoy-gateway renders no KVStore; "
-                "point infrastructure/gcp-0/envoy-gateway at base/envoy-gateway-ratelimit"]
-    return []
 
 
 def reaches_port_80(rule):
@@ -273,8 +237,7 @@ def main():
     bundle_dir = sys.argv[1] if len(sys.argv) > 1 else ".bundle"
     root = sys.argv[2] if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parents[3]
     problems = (check_bundle(bundle_dir) + check_umbrellas(root) + check_gcp0_secrets(bundle_dir)
-                + check_ratelimit(bundle_dir, root) + check_metadata_egress(bundle_dir)
-                + check_startup_taint(bundle_dir, root))
+                + check_metadata_egress(bundle_dir) + check_startup_taint(bundle_dir, root))
     for p in problems:
         print(f"FAIL: {p}")
     scoped = sum(1 for f in pathlib.Path(bundle_dir).glob("overlay-*.yaml") if SCOPED.match(f.name))

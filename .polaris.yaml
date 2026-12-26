@@ -87,23 +87,6 @@ checks:
 #   * If the finding is fixable (pin a tag, plumb a securityContext), FIX IT
 #     instead of exempting. Everything below is genuinely not fixable from values.
 exemptions:
-  # CSI node plugins mount and unmount filesystems in the host mount namespace.
-  # This requires a privileged container with bidirectional mount propagation —
-  # it is the entire function of the plugin, not an oversight.
-  - controllerNames:
-      - efs-csi-node
-    rules:
-      - privilegeEscalationAllowed
-      - runAsPrivileged
-
-  # CSI controller shares the driver image/entrypoint with the node plugin and
-  # runs it privileged for the same reason.
-  - controllerNames:
-      - efs-csi-controller
-    rules:
-      - privilegeEscalationAllowed
-      - runAsPrivileged
-
   # Reading host process/network/filesystem metrics IS the node-exporter's job:
   # hostPID is how it sees other processes' /proc entries. Scoped to the two
   # rules that follow from that; it is not privileged and drops all capabilities.

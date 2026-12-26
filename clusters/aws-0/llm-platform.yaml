@@ -4,11 +4,9 @@
 # Default: spec.suspend = true → none of the LLM-specific Flux
 # Kustomizations under clusters/aws-0-llm-platform/ are created,
 # so no LLM resources land in the cluster (no NVIDIA device plugin,
-# no GPU NodePool, no LLM apps, no LLM EPI).
-#
-# Mirrors the OpenTofu opt-in (opentofu/aws/llm-platform/workflows.tm.hcl,
-# gated by $TM_LLM_PLATFORM_ENABLED). Together they form the complete
-# opt-in surface for the self-hosted LLM platform.
+# no GPU NodePool, no LLM apps, no Promptfoo). Model weights come from
+# signed OCI image volumes (`model_registry`), so there is no separate
+# OpenTofu opt-in stack.
 #
 # Enable on this cluster, after the ai-gateway umbrella it depends on:
 #   flux resume kustomization ai-gateway -n flux-system
@@ -22,10 +20,8 @@
 #   flux suspend kustomization llm-platform -n flux-system
 #   flux delete kustomization \
 #     llm-platform-apps llm-platform-gpu-nodepools llm-platform-promptfoo \
-#     llm-platform-security-epi runtimeclass-nvidia \
+#     runtimeclass-nvidia \
 #     -n flux-system --silent
-#   # Then delete the OpenTofu-side resources via:
-#   #   TM_LLM_PLATFORM_ENABLED=true terramate -C opentofu/aws/llm-platform script run destroy
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

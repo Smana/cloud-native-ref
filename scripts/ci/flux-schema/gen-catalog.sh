@@ -3,24 +3,22 @@
 #
 # Sources (SPEC-007 FR-002):
 #   1. The repo's own Crossplane XRDs  -> cloud.ogenki.io/*
-#   2. Envoy AI Gateway CRDs           -> aigateway.envoyproxy.io/*
-#      (absent from the hosted ecosystem catalog)
-#   3. Karpenter CRDs                  -> karpenter.k8s.aws/*, karpenter.sh/*
+#   2. Karpenter CRDs                  -> karpenter.k8s.aws/*, karpenter.sh/*
 #      (PRESENT in the hosted ecosystem catalog but STALE: it pins an older
 #      provider release that predates fields we use — e.g. EC2NodeClass
 #      amiSelectorTerms[].ssmParameter, required for the Bottlerocket NVIDIA
 #      variant. Generating them here from the same OCI pin Flux installs makes
 #      the local catalog win over the stale ecosystem entry, matching the
 #      deployed CRD exactly.)
-#   4. GKE ComputeClass CRD            -> cloud.google.com/v1 ComputeClass
-#      (VENDORED rather than rendered: unlike the three above, GKE installs this
-#      CRD itself and publishes no chart to render it from.)
-#   5. agent-sandbox CRDs              -> agents.x-k8s.io/*
+#   3. GKE ComputeClass CRD            -> cloud.google.com/v1 ComputeClass
+#      (VENDORED rather than rendered: unlike the sources above, GKE installs
+#      this CRD itself and publishes no chart to render it from.)
+#   4. agent-sandbox CRDs              -> agents.x-k8s.io/*
 #      (the chart and its CRDs exist only in the git repository, SP1 S2)
-#   6. Room CRD -> maku.ogenki.io/* (vendored, SP2; agents.ogenki.io/* before maku v0.31.0)
+#   5. Room CRD -> maku.ogenki.io/* (vendored, SP2; agents.ogenki.io/* before maku v0.31.0)
 #      Factory, Repository, MergePolicy, Routine -> maku.ogenki.io/v1alpha1 (vendored from maku v0.53.1
 #      under vendored-crds/; the Task CRD is not vendored)
-#   7. agentgateway CRDs               -> agentgateway.dev/*
+#   6. agentgateway CRDs               -> agentgateway.dev/*
 #      (PRESENT in the hosted ecosystem catalog, but that tracks upstream daily,
 #      not our pin, and v1alpha1 breaks on every minor: the local copy must win)
 #
@@ -78,36 +76,13 @@ oci_chart() {
   echo "${tgz}"
 }
 
-# Single source of truth: the same OCIRepository pin Flux uses to install the
-# CRDs on the cluster. Renovate bumps that file; this script follows it.
-# Portable (no GNU-only `grep -oP`): sed -E is extended-regex on both GNU
-# and BSD/macOS sed. The trailing `|| true` matters: under `set -e` +
-# `pipefail`, a failing sed/grep would otherwise abort the script *before*
-# the "could not read the version" guard below ever runs.
-if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
-  AI_GATEWAY_SOURCE="flux/sources/ocirepo-envoy-ai-gateway-crds.yaml"
-  # BOTH the chart URL and its version come from the OCIRepository Flux uses to
-  # install these CRDs, so the catalog can never drift from what is applied
-  # (the URL was previously hardcoded and would silently diverge on a registry
-  # move). The tag regex accepts an optional leading `v` (v1.2.3 is a valid tag).
-  AI_GATEWAY_CHART="$(sed -nE 's#^[[:space:]]*url:[[:space:]]*"?(oci://[^"[:space:]]+)"?[[:space:]]*$#\1#p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
-  AI_GATEWAY_VERSION="$(sed -nE 's/^[[:space:]]*tag:[[:space:]]*"?(v?[0-9][^"[:space:]]*)"?[[:space:]]*$/\1/p' "${AI_GATEWAY_SOURCE}" | head -n1 || true)"
-
-  if [[ -z "${AI_GATEWAY_CHART}" ]]; then
-    echo "error: could not read the AI Gateway CRD chart url from ${AI_GATEWAY_SOURCE}" >&2
-    exit 1
-  fi
-  if [[ -z "${AI_GATEWAY_VERSION}" ]]; then
-    echo "error: could not read the AI Gateway CRD chart version from ${AI_GATEWAY_SOURCE}" >&2
-    exit 1
-  fi
-fi
-
-# Same single-source-of-truth approach for Karpenter: chart URL + version come
-# from the OCIRepository Flux installs. NOTE the version key differs from the AI
-# Gateway source — Karpenter's OCIRepository pins `ref.semver:`, not `ref.tag:`
-# — so this regex reads `semver:` (a bare version or a range like ">=1.0.0"; the
-# leading token is enough for `helm template --version`).
+# Single source of truth: chart URL + version come from the same OCIRepository
+# pin Flux installs (Renovate bumps that file; this script follows it).
+# Portable (no GNU-only `grep -oP`): sed -E is extended-regex on both GNU and
+# BSD/macOS sed. The trailing `|| true` matters: under `set -e` + `pipefail`, a
+# failing sed would otherwise abort before the empty-variable guard runs.
+# Karpenter's OCIRepository pins `ref.semver:` (a bare version or a range like
+# ">=1.0.0"; the leading token is enough for `helm template --version`).
 KARPENTER_SOURCE="flux/sources/ocirepo-karpenter.yaml"
 KARPENTER_CHART="$(sed -nE 's#^[[:space:]]*url:[[:space:]]*"?(oci://[^"[:space:]]+)"?[[:space:]]*$#\1#p' "${KARPENTER_SOURCE}" | head -n1 || true)"
 KARPENTER_VERSION="$(sed -nE 's/^[[:space:]]*semver:[[:space:]]*"?(v?[0-9][^"[:space:]]*)"?[[:space:]]*$/\1/p' "${KARPENTER_SOURCE}" | head -n1 || true)"
@@ -164,7 +139,7 @@ if [[ -z "${AGENT_SANDBOX_URL}" || -z "${AGENT_SANDBOX_VERSION}" ]]; then
 fi
 
 # Same single-source-of-truth approach for agentgateway: the first document is the
-# CRD chart's OCIRepository (url ends in -crds), read like the AI Gateway's above.
+# CRD chart's OCIRepository (url ends in -crds, pinned via ref.tag).
 AGW_SOURCE="infrastructure/base/agentgateway/ocirepositories.yaml"
 AGW_CHART="$(sed -nE 's#^[[:space:]]*url:[[:space:]]*"?(oci://[^"[:space:]]+-crds)"?[[:space:]]*$#\1#p' "${AGW_SOURCE}" | head -n1 || true)"
 AGW_VERSION="$(sed -nE 's/^[[:space:]]*tag:[[:space:]]*"?(v?[0-9][^"[:space:]]*)"?[[:space:]]*$/\1/p' "${AGW_SOURCE}" | head -n1 || true)"
@@ -192,7 +167,7 @@ mkdir -p "${build_dir}"
 #
 # Keep this a single seam. If the fetch ever grows conditional logic, the catalog
 # can drift from the Configuration package that is actually installed — the exact
-# failure the AI Gateway / Karpenter pins above are written to prevent.
+# failure the agentgateway / Karpenter pins above are written to prevent.
 if [[ -n "${XRD_CRDS_FILE:-}" ]]; then
   echo "==> Using pre-built Crossplane XRD CRDs from ${XRD_CRDS_FILE}"
   if [[ ! -s "${XRD_CRDS_FILE}" ]]; then
@@ -220,16 +195,6 @@ if [[ "${xrd_crd_count}" -lt 1 ]]; then
   exit 1
 fi
 echo "    ${xrd_crd_count} cloud.ogenki.io CRD(s)"
-
-if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
-  echo "==> Rendering Envoy AI Gateway CRDs (chart ${AI_GATEWAY_VERSION})"
-  # --include-crds: Helm skips a chart's crds/ directory by default. Without
-  # this flag a chart that packages its CRDs there (rather than as regular
-  # templates) renders zero CRDs, and helm still exits 0.
-  chart="$(oci_chart "${AI_GATEWAY_CHART}" "${AI_GATEWAY_VERSION}")"
-  "${HELM_BIN}" template aigw-crds "${chart}" --version "${AI_GATEWAY_VERSION}" --include-crds \
-    > "${tmp}/aigateway-crds.yaml"
-fi
 
 echo "==> Rendering Karpenter CRDs (chart ${KARPENTER_VERSION})"
 # The pinned OCIRepository is the FULL karpenter chart (controller + CRDs), not
@@ -262,9 +227,6 @@ cat "${tmp}/agent-sandbox/helm/crds"/*.yaml > "${tmp}/agent-sandbox-crds.yaml"
 
 echo "==> Extracting JSON Schemas into ${build_dir}/"
 "${FLUX_BIN}" schema extract crd "${tmp}/xrd-crds.yaml" -d "${build_dir}"
-if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
-  "${FLUX_BIN}" schema extract crd "${tmp}/aigateway-crds.yaml" -d "${build_dir}"
-fi
 "${FLUX_BIN}" schema extract crd "${tmp}/karpenter-crds.yaml" -d "${build_dir}"
 "${FLUX_BIN}" schema extract crd "${tmp}/barman-crds.yaml" -d "${build_dir}"
 "${FLUX_BIN}" schema extract crd "${tmp}/agentgateway-crds.yaml" -d "${build_dir}"
@@ -290,13 +252,6 @@ for kind in app sqlinstance inferenceservice epi; do
     exit 1
   fi
 done
-
-if [[ -f "flux/sources/ocirepo-envoy-ai-gateway-crds.yaml" ]]; then
-  if ! compgen -G "${build_dir}/aigateway.envoyproxy.io/*.json" >/dev/null; then
-    echo "error: catalog build produced zero aigateway.envoyproxy.io schemas (chart ${AI_GATEWAY_VERSION} rendered no CRDs?)" >&2
-    exit 1
-  fi
-fi
 
 # EC2NodeClass is the schema this source exists to fix (the stale ecosystem
 # entry lacks ssmParameter); assert it specifically, not just "some karpenter

@@ -3,16 +3,10 @@
 #
 # Default: spec.suspend = true -> none of the LLM-specific Flux Kustomizations
 # under clusters/gcp-0-llm-platform/ are created, so no LLM resources land on
-# this cluster (no LLM apps, no weights bucket/PV/identity, no Promptfoo
-# eval). The gateway layer is the separate ai-gateway umbrella, resumed first.
-#
-# There is no OpenTofu opt-in stack to pair with this, unlike AWS's
-# opentofu/aws/llm-platform/ (gated by $TM_LLM_PLATFORM_ENABLED). That stack
-# exists on AWS because the weights filesystem (S3 Files + IAM) is provisioned
-# outside Kubernetes. On gcp-0 the weights bucket and its preload identity are
-# Crossplane claims (ADR-0021), rendered by this umbrella's own
-# llm-platform-apps / llm-platform-security-wi children -- so this
-# Kustomization, with ai-gateway before it, is the WHOLE opt-in surface.
+# this cluster (no LLM apps, no Promptfoo eval). The gateway layer is the
+# separate ai-gateway umbrella, resumed first. Model weights come from signed
+# OCI image volumes (`model_registry`), so this Kustomization, with ai-gateway
+# before it, is the whole opt-in surface.
 #
 # Enable on this cluster:
 #   flux resume kustomization ai-gateway -n flux-system
@@ -25,11 +19,8 @@
 # Full teardown (suspend AND remove children + their resources):
 #   flux suspend kustomization llm-platform -n flux-system
 #   flux delete kustomization \
-#     llm-platform-apps llm-platform-security-wi llm-platform-promptfoo \
+#     llm-platform-apps llm-platform-promptfoo \
 #     -n flux-system --silent
-#   # The GCS bucket itself is NOT deleted (managementPolicies omits Delete --
-#   # see apps/gcp-0/llm/gcs-bucket.yaml). Remove it intentionally via gcloud
-#   # if that is really what you want.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

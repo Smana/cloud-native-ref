@@ -133,13 +133,6 @@ FIXTURE_VARS = {
     # also makes this fixture the only thing keeping a literal
     # ${openbao_target_ip} out of the bundle.
     "openbao_target_ip": "10.0.15.250",
-    # apps/base/ai/llm/hf-token-externalsecret.yaml. AWS value. Without this
-    # entry VAR_RE.sub passes the name through verbatim and the ExternalSecret
-    # asks its store for a key literally called "${llm_hf_token_secret}" --
-    # schema-valid and useless, and gate 1 cannot catch it because `key` is a
-    # free-form string. The same argument applies to openbao_snapshot_bucket
-    # above, whose value reaches a container as an env var.
-    "llm_hf_token_secret": "/platform/llm/hf_token",  # pragma: allowlist secret
     "oidc_provider_arn": "arn:aws:iam::123456789012:oidc-provider/oidc.eks",
     # Both live values carry the /id/<ID> path (IAM trust conditions and JWT
     # issuers need it); a bare-host fixture let a CNP toFQDNs.matchName on it
