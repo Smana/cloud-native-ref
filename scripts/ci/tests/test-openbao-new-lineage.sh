@@ -26,12 +26,14 @@ check() {
     if [ "$2" = "$3" ]; then printf '  ok   %s\n' "$1"
     else printf '  FAIL %s: expected %q got %q\n' "$1" "$2" "$3"; fail=1; fi
 }
+# A here-string, not a pipe: under pipefail, `printf | grep -q` reports "not found" when grep
+# matches early and printf is still writing.
 contains() {
-    if printf '%s' "$2" | grep -qF -- "$3"; then printf '  ok   %s\n' "$1"
+    if grep -qF -- "$3" <<<"$2"; then printf '  ok   %s\n' "$1"
     else printf '  FAIL %s: %q not found\n' "$1" "$3"; fail=1; fi
 }
 absent() {
-    if printf '%s' "$2" | grep -qF -- "$3"; then printf '  FAIL %s: %q unexpectedly present\n' "$1" "$3"; fail=1
+    if grep -qF -- "$3" <<<"$2"; then printf '  FAIL %s: %q unexpectedly present\n' "$1" "$3"; fail=1
     else printf '  ok   %s\n' "$1"; fi
 }
 for _h in check contains absent; do
