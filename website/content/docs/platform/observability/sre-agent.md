@@ -2,7 +2,7 @@
 title: SRE agent
 weight: 50
 description: RunLore — an LLM agent that receives Alertmanager webhooks, investigates them read-only against the live cluster, and writes what it learns back to a knowledge-base repository.
-lastVerified: 2026-12-18
+lastVerified: 2026-12-26
 ---
 
 The rest of this section is about producing signals. This page is about the
@@ -55,8 +55,8 @@ flowchart LR
    The token comes from an External Secret and Alertmanager posts it via
    `authorization.credentials_file`.
 3. **Recall runs first.** The knowledge base is searched for a matching past
-   investigation. On a high-confidence match the loop short-circuits — no
-   full investigation, no model spend (`instant_recall.enabled: true`).
+   investigation. On a high-confidence match RunLore answers from it with a few
+   small model calls instead of a full investigation (`instant_recall.enabled: true`).
 4. **Otherwise it investigates**, correlating Kubernetes object state, the
    GitOps change history, metrics from VictoriaMetrics, logs from
    VictoriaLogs and dropped flows from Hubble Relay — multi-source root cause,
@@ -65,14 +65,21 @@ flowchart LR
    👍/👎 feed the outcome ledger, and 🔕 silences re-investigation of that
    trigger for 1 h, 4 h or 24 h. A silence ends early on a critical, on a 👎,
    or when the incident resolves.
-6. **It drafts a knowledge-base PR**, unless the verdict was `no_action` —
-   those are suppressed because pilot data showed most of them were closed as
-   noise (benign churn, synthetic canaries, near-duplicates).
+6. **It drafts a knowledge-base PR**, one per blamed resource and cause. Four
+   cases open nothing, and the finding stays in Slack:
+   - confidence under 0.75;
+   - a `no_action` verdict, because pilot data showed most of those were closed
+     as noise;
+   - a cause already covered. If the record is an open draft, RunLore updates one
+     comment on it;
+   - a fault that healed by itself, until it comes back within 30 days.
 
 A trigger answered conclusively less than 30 minutes ago is not re-investigated
 (`recurrence_cooldown`). That deliberately defers to humans: an inconclusive
 verdict always retries, and a standing 👎 on the previous answer re-arms
-investigation immediately.
+investigation immediately. When a Flux failure keeps coming back with the same
+cause, the wait doubles each time, up to 12 hours. A critical alert always keeps
+the 30 minutes.
 
 ## From finding to fix, with Maku
 
@@ -111,7 +118,17 @@ scoring thresholds per corpus on this cluster.
 Curation keeps the repository tidy on its own: a `Knowledge queue` issue lists
 what waits for review (linked from Slack), sweeps comment, label and close
 drafts (`curate.sweeps.mode: apply`), and drafts nobody kept close after 30 days
-(`stale_after: 720h`).
+(`stale_after: 720h`). Changes to entries already merged, such as a newly
+affected resource, wait in one shared upkeep PR.
+
+What you do with a draft decides what RunLore does next:
+
+| You | RunLore |
+|---|---|
+| merge it | answers from it the next time the cause returns |
+| close it with `needs-work` | may propose a better draft at once |
+| close it without a label | stays quiet about that cause for 90 days |
+| close it with `not-kb-worthy` | never proposes it again |
 
 ## The model and its cost
 
@@ -136,7 +153,7 @@ External Secret; no credential is ever inlined.
 | Identity | `aws-0`: EKS Pod Identity `xplane-runlore` bound to the `runlore` ServiceAccount. `gcp-0`: a `GCPWorkloadIdentity` claim (`observability/gcp-0/runlore/workloadidentity.yaml`) — a direct principal binding carrying viewer roles only |
 | Per-cloud overlay | `observability/gcp-0/runlore/` patches only what differs: the cloud provider block, the network policy that reaches the GKE metadata server, and the identity |
 | Kustomization | `observability` |
-| Switch | On in Git on both clusters, so it runs on `gcp-0`, the live one. Turning it off is three lines that move together: the `runlore` entry in `observability/<cluster>/kustomization.yaml`, the Alertmanager route in `vm-common-helm-values-configmap.yaml`, and the two rule files in `vmrules/kustomization.yaml` (`RunloreAgentDown` is `absent()`-based and would fire forever) |
+| Switch | On in Git on both clusters, so it runs on whichever is up. Turning it off is three lines that move together: the `runlore` entry in `observability/<cluster>/kustomization.yaml`, the Alertmanager route in `vm-common-helm-values-configmap.yaml`, and the two rule files in `vmrules/kustomization.yaml` (`RunloreAgentDown` is `absent()`-based and would fire forever) |
 
 {{< callout type="warning" >}}
 **The chart tag and the image tag must move together.** The chart is rendered
