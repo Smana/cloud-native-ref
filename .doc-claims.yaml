@@ -449,15 +449,14 @@ claims:
   - id: headlamp-chart-version
     why: >-
       The App view plugin embeds Headlamp's map renderer, which is only exported
-      to plugins from 0.45.0. The GitOps page tells operators that floor. If the
-      chart is ever rolled back below it, the page silently stops embedding the
-      graph and falls back to a link, while the docs keep promising the graph.
+      to plugins from 0.45.0. The GitOps page names both that floor and the
+      chart version currently pinned by the HelmRelease so the two cannot drift.
     source:
       file: tooling/base/headlamp/helmrelease.yaml
       pattern: '^      version: "([0-9.]+)"'
     pages:
       - path: website/content/docs/platform/gitops/_index.md
-        must_contain: 'Headlamp {value} or later'
+        must_contain: 'HelmRelease currently pins `{value}`'
 
   - id: openbao-platform-mount
     why: >-

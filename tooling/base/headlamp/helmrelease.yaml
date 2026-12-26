@@ -9,12 +9,21 @@ spec:
   chart:
     spec:
       chart: headlamp
-      version: "0.45.0"
+      version: "0.47.0"
       sourceRef:
         kind: HelmRepository
         name: headlamp
       interval: 12h
   values:
+    # Headlamp 0.47.0 stops binding the ServiceAccount to cluster-admin on
+    # fresh installs (create: null preserves any pre-existing binding on
+    # upgrades). Setting create: false explicitly removes the legacy
+    # headlamp-admin cluster-admin binding on aws-0 too: every API request uses
+    # the logged-in user's own OIDC bearer token, not the pod ServiceAccount.
+    # gcp-0 overrides this with create: true + clusterRoleName: view.
+    clusterRoleBinding:
+      create: false
+
     config:
       pluginsDir: /build/plugins
 
@@ -122,6 +131,8 @@ spec:
             name: headlamp-plugins
 
       # Generic Crossplane v2 composite resource trace plugin (Smana/headlamp-crossplane-trace).
+      # Only v0.1.0 was published as an OCI image on GHCR; v0.2.1 ships as a
+      # GitHub release tarball with a published SHA256 checksum.
       - name: crossplane-trace-plugin
         command:
           - /bin/sh
@@ -129,11 +140,59 @@ spec:
           - |
             set -eu
             mkdir -p /build/plugins
-            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.2.1/headlamp-crossplane-trace-0.2.1.tar.gz | tar -xz -C /build/plugins
-        image: curlimages/curl:8.24.0
+            curl -fsSL https://github.com/Smana/headlamp-crossplane-trace/releases/download/v0.2.1/headlamp-crossplane-trace-0.2.1.tar.gz -o /build/plugins/.crossplane-trace.tar.gz
+            echo "a47f04d6f5db02d650f22854958311ba8bd5c0c83b1825dbd5d9a49125905b42  /build/plugins/.crossplane-trace.tar.gz" | sha256sum -c -
+            tar -xzf /build/plugins/.crossplane-trace.tar.gz -C /build/plugins
+            rm -f /build/plugins/.crossplane-trace.tar.gz
+        image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
         imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
         securityContext:
           allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+          - mountPath: /build/plugins
+            name: headlamp-plugins
+
+      # CloudNativePG plugin (cloudnative-pg/cnpg-headlamp-plugin): Clusters,
+      # Poolers, Backups, ScheduledBackups, ObjectStores and Database objects.
+      - name: cnpg-plugin
+        command:
+          - /bin/sh
+          - -c
+          - mkdir -p /build/plugins && cp -r /plugins/* /build/plugins/
+        image: ghcr.io/cloudnative-pg/cnpg-headlamp-plugin:v1.0.0@sha256:49a8177885a204fceda8dfc86e8248c81da0446935175e71a2da1f7709935732
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         volumeMounts:
           - mountPath: /build/plugins
             name: headlamp-plugins

@@ -522,13 +522,14 @@ copied into a shared `emptyDir` by an init container on the HelmRelease
 | AI assistant | `ghcr.io/headlamp-k8s/headlamp-plugin-ai-assistant`, pinned | A chat panel over the cluster's resources |
 | App view | `headlamp-plugin-app`, built here (`container-images/headlamp-plugin-app/`) | A page per `App` claim — see below |
 | Crossplane trace | [`Smana/headlamp-crossplane-trace`](https://github.com/Smana/headlamp-crossplane-trace), a pinned GitHub release fetched with `curl` | The tree of any Crossplane v2 composite resource: the XR, every resource it composed, nested composites included, and each one's Ready and Synced conditions |
+| CloudNativePG | `ghcr.io/cloudnative-pg/cnpg-headlamp-plugin`, pinned | CloudNativePG Clusters, Poolers, Backups, ScheduledBackups, ObjectStores and Database objects |
 
 **The App view** gives the platform's own `App` claim a page at
 `/c/main/apps/<namespace>/<name>` — its Ready and Synced conditions, a graph of
 exactly the resources that claim composed (nested `SQLInstance` and friends
 included), its pods and events, and links onward to Grafana and VictoriaLogs.
-It needs Headlamp 0.45.0 or later, the release that first exports the map's
-graph renderer to plugins, and which is what the HelmRelease pins. Its jump-off
+It needs Headlamp 0.45.0 or later — the release that first exports the map's
+graph renderer to plugins — and the HelmRelease currently pins `0.47.0`. Its jump-off
 links come from a ConfigMap in `tooling` rendered per cluster
 (`tooling/base/headlamp/configmap-plugin-app.yaml`), and an App Wizard card
 opens it directly: the wizard builds the URL from the app's own namespace and
