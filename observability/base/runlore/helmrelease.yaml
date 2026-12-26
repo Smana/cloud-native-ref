@@ -89,7 +89,7 @@ spec:
       # crashlooped on `field sweeps not found in type config.Curate`. Before this
       # bump the v0.13.0 chart was rendered with these exact values and the resulting
       # config replayed through the v0.13.0 binary's own config.Load: both pass.
-      # 0.21.0-rc.1, in lockstep with the GitRepository's `tag: v0.21.0-rc.1` (the chart rendered with
+      # 0.21.0-rc.2, in lockstep with the GitRepository's `tag: v0.21.0-rc.2` (the chart rendered with
       # these values replays through that binary's config.Load).
       #
       # This was "0.13.0" while the source had already moved to a COMMIT pin far
@@ -99,7 +99,7 @@ spec:
       # KnownFields(true), so a chart newer than its binary fails closed on a key
       # the binary has never heard of.
       repository: ghcr.io/smana/runlore
-      tag: "0.21.0-rc.1"
+      tag: "0.21.0-rc.2"
       pullPolicy: IfNotPresent
     serviceAccount:
       create: true
