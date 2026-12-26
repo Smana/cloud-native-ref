@@ -6,6 +6,10 @@ metadata:
 spec:
   interval: 10m
   releaseName: flux-operator
+  # One cancelled upgrade otherwise leaves the release failed until someone resets it.
+  upgrade:
+    remediation:
+      retries: 3
   chartRef:
     kind: OCIRepository
     name: flux-operator

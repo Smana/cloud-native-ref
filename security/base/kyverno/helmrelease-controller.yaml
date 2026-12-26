@@ -28,12 +28,23 @@ spec:
     crds:
       install: false
     # The admission controller serves fail-closed webhooks: with no ready endpoint,
-    # every matching create in the cluster is rejected. Two replicas (the chart's
-    # default anti-affinity prefers separate nodes) and a PDB mean one lost node or
-    # spot instance never empties the Service. platform-critical stops it being the
+    # every matching create in the cluster is rejected. Two replicas on different
+    # nodes and a PDB mean one lost node or spot instance never empties the Service.
+    # The chart's own anti-affinity is only a preference, and both replicas have
+    # landed on one node, hence the spread. platform-critical stops it being the
     # first pod evicted for a DaemonSet (priorityclass.yaml has the incident).
     admissionController:
       replicas: 2
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: ["pod-template-hash"]
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: kyverno
+              app.kubernetes.io/component: admission-controller
       priorityClassName: platform-critical
       podDisruptionBudget:
         enabled: true
