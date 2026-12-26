@@ -49,9 +49,10 @@ merge() {
   fi
   chmod 600 "$LEDGER.restore" && mv "$LEDGER.restore" "$LEDGER"
 }
-allow() { rm -f "$MARK" && : >"$STATE/may-save"; }
+allow() { rm -f "$MARK" "$STATE/told" && : >"$STATE/may-save"; }
 
 restore() {
+  rm -f "$STATE/last" # from an earlier run of this pod
   if [ -s "$LEDGER" ] && [ ! -e "$MARK" ]; then log "ledger found on the volume"; allow; return; fi
   : >"$MARK" # first, so that being killed by the timeout leaves it
   for try in 1 2 3; do
@@ -68,21 +69,24 @@ restore() {
 }
 
 # RunLore removes its whole directory when a first git clone fails, the ledger with it.
-# A ledger that no longer starts like the last copy has lost the history: put it back.
-heal() {
-  [ -s "$STATE/last" ] || return 0
-  if [ -s "$LEDGER" ]; then
-    first=$(head -n 1 "$LEDGER")
-    [ "$first" != "$(head -n 1 "$STATE/last")" ] || return 0
-    case "$first" in *'"event":"checkpoint"'*) return 0 ;; esac # RunLore compacted it
-  fi
-  cp "$STATE/last" "$STATE/in" && merge && log "ledger was replaced on the volume: history put back"
+# True when the ledger no longer starts like the last copy.
+lost() {
+  [ -s "$STATE/last" ] || return 1
+  [ -s "$LEDGER" ] || return 0
+  first=$(head -n 1 "$LEDGER")
+  [ "$first" != "$(head -n 1 "$STATE/last")" ] || return 1
+  case "$first" in *'"event":"checkpoint"'*) return 1 ;; esac # RunLore compacted it
 }
 
+# Never writes to the ledger: RunLore is running, and a second writer could lose a line.
 save() {
-  # The clone failure above removes the mark too.
+  if [ -f "$STATE/may-save" ] && lost; then
+    rm -f "$STATE/may-save"
+    : >"$STATE/told"
+    log "ERROR the history was lost on the volume, saving is off, the next pod start restores it"
+  fi
+  # Re-marked each round: the clone failure above removes the mark too.
   [ -f "$STATE/may-save" ] || { : >"$MARK"; return 0; }
-  heal
   [ -s "$LEDGER" ] || return 0
   cp "$LEDGER" "$STATE/out" || return 0 # a stable copy: RunLore keeps writing
   ! cmp -s "$STATE/out" "$STATE/last" || return 0
@@ -93,9 +97,17 @@ save() {
   fi
 }
 
+# Says once that a copy became readable after the restore gave up (a grant that arrived late).
+report() {
+  [ ! -f "$STATE/may-save" ] && [ ! -e "$STATE/told" ] || return 0
+  url=$(latest) && [ -n "$url" ] || return 0
+  log "ERROR a saved ledger exists but was not restored: restart the pod to load it"
+  : >"$STATE/told"
+}
+
 case "$1" in
   restore) restore; exit 0 ;;
   save)
     trap 'save; exit 0' TERM INT
-    while :; do save; sleep "${INTERVAL:-300}" & wait $!; done ;;
+    while :; do save; report; sleep "${INTERVAL:-300}" & wait $!; done ;;
 esac

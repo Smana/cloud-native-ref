@@ -82,6 +82,7 @@ saved_is() { [ "$(saved)" = "$1" ]; }
 puts() { [ "$(wc -l <"$D/puts")" -eq "$1" ]; }
 may_save() { [ -e "$D/state/may-save" ]; }
 not() { ! "$@"; }
+logged() { [ "$(grep -c -- "$1" "$D/log")" -eq "$2" ]; } # logged <pattern> <times>
 wait_for() { for _ in $(seq 100); do "$@" && return 0; sleep 0.1; done; return 1; }
 
 for CLOUD in aws gcp; do
@@ -121,6 +122,9 @@ for CLOUD in aws gcp; do
     bg_save 0.1; sleep 0.5; kill -TERM "$PID"; wait "$PID"
     ok "$failure: not allowed means no upload" puts 0
     ok "$failure: the good copy is untouched" saved_is good
+    if [ "$failure" = fail-get ]; then
+      ok "$failure: a readable, unrestored copy is reported once" logged 'was not restored: restart the pod' 1
+    fi
     # The pod restarts: the volume now has a short ledger, which must not replace the copy.
     find "$D/state" -type f -delete
     : >"$D/fail-list"; run restore
@@ -129,6 +133,20 @@ for CLOUD in aws gcp; do
     ok "$failure: next good start keeps both histories" is "$L" $'good\nnew'
     ok "$failure: next good start allows saving" may_save
   done
+
+  fresh; seed good; : >"$D/fail-list"; run restore
+  bg_save 0.1; sleep 0.5
+  ok "bucket unreadable: nothing claimed about a copy" logged 'was not restored' 0
+  rm "$D/fail-list"
+  ok "bucket readable later: reported" wait_for grep -q 'ERROR a saved ledger exists but was not restored: restart the pod to load it' "$D/log"
+  sleep 0.5
+  ok "bucket readable later: reported once" logged 'was not restored' 1
+  ok "bucket readable later: still no upload" puts 0
+  kill -TERM "$PID"; wait "$PID"
+
+  fresh; run restore; : >"$D/fail-list"; echo a >"$L"
+  bg_save 0.1; sleep 0.5; kill -TERM "$PID"; wait "$PID"
+  ok "saving allowed: no restore report" logged 'was not restored' 0
 
   fresh; run restore; echo a >"$L"; : >"$D/fail-put"
   bg_save 0.2
@@ -148,16 +166,27 @@ for CLOUD in aws gcp; do
   ok "TERM during the wait: last save" saved_is $'a\nb'
 
   # RunLore removes its whole directory when the first git clone fails (internal/catalog/sync.go).
-  fresh; seed $'one\ntwo'; run restore
-  rm "$L"
-  bg_save 30; wait_for [ -s "$L" ]; kill -TERM "$PID"; wait "$PID"
-  ok "ledger deleted after restore: put back" is "$L" $'one\ntwo'
-  echo three >"$L"
-  bg_save 30; wait_for saved_is $'one\ntwo\nthree'; kill -TERM "$PID"; wait "$PID"
-  ok "ledger replaced after restore: history kept" is "$L" $'one\ntwo\nthree'
-  ok "ledger replaced after restore: saved with the history" saved_is $'one\ntwo\nthree'
+  # The sidecar only detects it: a second writer on the live file could lose a line.
+  for loss in deleted emptied replaced; do
+    fresh; seed $'one\ntwo\n'; run restore
+    case $loss in deleted) rm "$L" ;; emptied) : >"$L" ;; replaced) echo three >"$L" ;; esac
+    bg_save 0.1
+    ok "ledger $loss: marker written" wait_for [ -e "$L.unrestored" ]
+    [ "$loss" = replaced ] || echo three >>"$L" # RunLore goes on writing
+    sleep 0.5; kill -TERM "$PID"; wait "$PID"
+    ok "ledger $loss: no upload" puts 0
+    ok "ledger $loss: saving off" not may_save
+    ok "ledger $loss: the live file is untouched" is "$L" three
+    ok "ledger $loss: the good copy is untouched" saved_is $'one\ntwo'
+    ok "ledger $loss: one ERROR" logged ERROR 1
+    ok "ledger $loss: it says so" logged 'history was lost on the volume, saving is off, the next pod start restores it' 1
+    run restore
+    ok "ledger $loss: next start restores the history before the new line" is "$L" $'one\ntwo\nthree'
+    ok "ledger $loss: next start allows saving" may_save
+  done
 
   # Compaction rewrites the ledger behind a checkpoint line: that one is saved as it is.
+  fresh; seed $'one\ntwo\n'; run restore
   echo '{"event":"checkpoint"}' >"$L"
   bg_save 30; wait_for saved_is '{"event":"checkpoint"}'; kill -TERM "$PID"; wait "$PID"
   ok "compacted ledger: not merged with the old one" is "$L" '{"event":"checkpoint"}'
