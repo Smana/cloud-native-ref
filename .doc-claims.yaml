@@ -500,7 +500,7 @@ claims:
       that *is* a file is this flag: turn it off and the page keeps promising a
       merge that never arrives, with every gate still green. The pattern takes
       the FIRST `automerge` in the file, which is the blanket patch+minor rule;
-      the carve-outs below it (the Grafana plugin pins) are deliberately not
+      the carve-outs below it (deployed manifests, the Grafana plugin pins) are deliberately not
       pinned here, because the page describes them in prose rather than by
       value.
     source:
