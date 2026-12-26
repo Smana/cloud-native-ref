@@ -4,6 +4,10 @@ metadata:
   name: headlamp
 spec:
   interval: 30m
+  # One cancelled upgrade otherwise leaves the release failed until someone resets it.
+  upgrade:
+    remediation:
+      retries: 3
   driftDetection:
     mode: enabled
   chart:

@@ -55,7 +55,20 @@ spec:
       minAvailable: 1
 
     webhook:
-      replicaCount: 1
+      # Fail-closed: with no ready endpoint, every ExternalSecret is rejected, Flux
+      # dry-runs included. Two replicas on different nodes, so losing one node never
+      # empties the Service. The spread still schedules both on a one-node cluster.
+      replicaCount: 2
+      # The budget above selects the controller only, never these pods.
+      podDisruptionBudget:
+        enabled: true
+        minAvailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: ["pod-template-hash"]
       prometheus:
         enabled: true
       serviceMonitor:
