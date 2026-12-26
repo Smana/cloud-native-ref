@@ -105,10 +105,20 @@ turns accumulation into something closer to learning. A recall that never
 resolves is rejected by the decay gate rather than being recommended forever,
 and a 👎 in Slack feeds the same ledger.
 
+Recall confidence is gated by an LLM reranker on a calibrated 0–1 match score
+rather than a raw BM25 magnitude — which is what removed the need to hand-tune
+scoring thresholds per corpus on this cluster.
+
+Curation keeps the repository tidy on its own: a `Knowledge queue` issue lists
+what waits for review (linked from Slack), sweeps comment, label and close
+drafts (`curate.sweeps.mode: apply`), and drafts nobody kept close after 30 days
+(`stale_after: 720h`).
+
 ### The ledger backup
 
 The ledger is copied to a bucket, so a cluster rebuild keeps RunLore's memory. Two containers in
-RunLore's pod do it (`observability/base/runlore/scripts/ledger-backup.sh`):
+RunLore's pod do it (`observability/base/runlore/scripts/ledger-backup.sh`,
+[ADR-0068]({{< relref "/docs/decisions/0068-runlore-ledger-backup-sidecar.md" >}})):
 
 ```mermaid
 flowchart LR
@@ -127,16 +137,9 @@ flowchart LR
 | Old copies expire after | 30 days | 365 days |
 
 - While the bucket's state is unknown, nothing is uploaded. `ledger-backup: ERROR` in the logs says so.
+- After a failed restore, or a ledger lost on the volume, saving stays off until a pod restart restores
+  the saved history.
 - Neither container stops RunLore from starting or running.
-
-Recall confidence is gated by an LLM reranker on a calibrated 0–1 match score
-rather than a raw BM25 magnitude — which is what removed the need to hand-tune
-scoring thresholds per corpus on this cluster.
-
-Curation keeps the repository tidy on its own: a `Knowledge queue` issue lists
-what waits for review (linked from Slack), sweeps comment, label and close
-drafts (`curate.sweeps.mode: apply`), and drafts nobody kept close after 30 days
-(`stale_after: 720h`).
 
 ## The model and its cost
 

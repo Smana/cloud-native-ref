@@ -2,7 +2,7 @@
 title: Decisions
 weight: 60
 description: Architecture decision records — what was chosen, and what it was chosen over.
-lastVerified: 2026-12-18
+lastVerified: 2026-12-26
 ---
 
 Architecture decision records for the choices that would otherwise need
@@ -107,5 +107,6 @@ about this platform, including how it hosts Maku in the cloud, stay here.
 | [0056 ↗](https://maku.build/docs/decisions/0056-local-first-factory-ux/) | The factory is driven from the developer's local agent, and a room is as visible as its repo | Accepted; partly superseded by [0059](https://maku.build/docs/decisions/0059-factory-from-your-coding-agent/) | 2026-10-08 |
 | [0057 ↗](https://airef.ogenki.io/docs/decisions/0057-ai-platform-own-repository/) | The AI platform moves to its own repository, consumed by cloud-native-ref as a pinned artifact | Accepted | 2026-10-12 |
 | [0063]({{< relref "/docs/decisions/0063-aws-to-gcp-workload-identity-federation.md" >}}) | aws-0 reaches Vertex AI through Workload Identity Federation on an AWS role | Accepted | 2026-11-26 |
+| [0068]({{< relref "/docs/decisions/0068-runlore-ledger-backup-sidecar.md" >}}) | RunLore's ledger is backed up by a sidecar in its own pod | Accepted | 2026-12-26 |
 
 Starting a new one? Copy the [template]({{< relref "/docs/decisions/template.md" >}}).
