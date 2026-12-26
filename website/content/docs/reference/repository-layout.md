@@ -71,8 +71,6 @@ snapshots, public certs, Tailscale) — usually because they need their own
 Several parts of the tree are deliberately inert by default, each gated
 independently of the base/overlay mechanism above:
 
-- **`opentofu/aws/llm-platform/`** — a Terramate stack tagged `opt-in`; its
-  scripts no-op unless `TM_LLM_PLATFORM_ENABLED=true`.
 - **The AI umbrellas** — `clusters/<cluster>/{ai-gateway,agent-platform,llm-platform}.yaml`,
   three Flux `Kustomization`s over the `ai-native-ref` artifact. Their child
   directories (`clusters/<cluster>-ai-gateway/` and siblings) are not in this
@@ -86,6 +84,5 @@ independently of the base/overlay mechanism above:
   So an AWS deploy from `opentofu/` never builds GCP as a side effect, and a GCP
   one never rebuilds `aws-0`.
 
-GPU serving on `aws-0` needs both the Terramate gate and the `llm-platform` umbrella released; on
-`gcp-0` the umbrella is the only gate — see
+GPU serving on either cloud is gated by the `llm-platform` umbrella — see
 [`clusters/AGENTS.md`](https://github.com/Smana/cloud-native-ref/blob/main/clusters/AGENTS.md).

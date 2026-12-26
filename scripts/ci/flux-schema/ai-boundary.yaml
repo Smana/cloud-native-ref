@@ -4,15 +4,15 @@
 # list, so a path added here is a path that moves.
 ai_paths:
   - '^clusters/[^/]+-(agentgateway-system|ai-gateway|llm-platform|agent-platform)/'
-  - '^infrastructure/[^/]+/(agent-sandbox|agent-runtime|agent-router|agent-mcp|room-broker|kueue|kueue-queues|envoy-gateway|envoy-gateway-ratelimit|envoy-ai-gateway|llm-gateway|vllm-semantic-router|karpenter-nodepools-agents|karpenter-nodepools-gpu|runtimeclass-gvisor|runtimeclass-nvidia|agentgateway|agent-gateway|agentgateway-poc|ai-gateway)/'
-  - '^security/[^/]+/(agent-policies|agent-secrets|octo-sts|merge-gate-secrets|epis-llm|llm-models-preload|llm-policies)/'
+  - '^infrastructure/[^/]+/(agent-sandbox|agent-runtime|agent-router|agent-mcp|room-broker|kueue|kueue-queues|karpenter-nodepools-agents|karpenter-nodepools-gpu|runtimeclass-gvisor|runtimeclass-nvidia|agentgateway|agent-gateway|ai-gateway)/'
+  - '^security/[^/]+/(agent-policies|agent-secrets|octo-sts|merge-gate-secrets|llm-policies)/'
   - '^tooling/[^/]+/(agent-factory|policy-bot|promptfoo)/'
   - '^observability/[^/]+/agent-platform/'
   - '^observability/base/runlore-factory/'
   - '^apps/llm/'
   - '^apps/base/(ai|openwebui)/'
   - '^apps/[^/]+/llm/'
-  - '^flux/sources/(gitrepo-agent-sandbox|ocirepo-agent-factory|ocirepo-envoy-ai-gateway|ocirepo-envoy-ai-gateway-crds|ocirepo-envoy-gateway|ocirepo-kueue|ocirepo-vllm-semantic-router|ocirepo-inferencepool|ocirepo-flux-operator-mcp|helmrepo-open-telemetry)\.yaml$'
+  - '^flux/sources/(gitrepo-agent-sandbox|ocirepo-agent-factory|ocirepo-kueue|ocirepo-flux-operator-mcp|helmrepo-open-telemetry)\.yaml$'
 
 # H1: the umbrellas are host objects whose spec.path is their cluster's child directory.
 umbrellas: [agentgateway-system, ai-gateway, llm-platform, agent-platform]
@@ -44,7 +44,6 @@ substitution_keys:
   - oidc_jwks_host
   - region
   - storage_class
-  - llm_hf_token_secret
   # Contract version 9: the model gateway's prediction-only Vertex AI role (gcp-0).
   - gcp_vertex_predict_role
   # Contract version 10: Vertex AI from aws-0 through Workload Identity Federation.

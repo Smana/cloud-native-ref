@@ -390,7 +390,7 @@ if kubectl api-resources --api-group=gateway.networking.k8s.io 2>/dev/null | gre
 	# 3. GatewayClasses (cluster-scoped) — these hold the finalizer that
 	#    blocks the gatewayclasses CRD destroy if the controller is gone.
 	#    Includes Cilium classes (`cilium`, `cilium-tailscale`) and
-	#    Envoy AI Gateway (`envoy-ai-gateway`).
+	#    agentgateway (`agentgateway`).
 	if kubectl get gatewayclass >/dev/null 2>&1; then
 		kubectl delete gatewayclass --all --wait=false 2>/dev/null || true
 		strip_finalizers_for_kind gatewayclass ""
@@ -400,27 +400,6 @@ if kubectl api-resources --api-group=gateway.networking.k8s.io 2>/dev/null | gre
 else
 	echo "Gateway API CRDs not available, skipping Gateway deletion"
 fi
-
-# Envoy Gateway / AI Gateway extension CRs (Backend, EnvoyProxy,
-# ClientTrafficPolicy, EnvoyExtensionPolicy, AIGatewayRoute, etc.).
-# Same pattern: their controllers add finalizers; clear them now so
-# the corresponding CRDs can drop cleanly.
-echo "Checking for Envoy Gateway / AI Gateway extension resources..."
-for kind_group in \
-	"backend gateway.envoyproxy.io" \
-	"envoyproxy gateway.envoyproxy.io" \
-	"clienttrafficpolicy gateway.envoyproxy.io" \
-	"backendtrafficpolicy gateway.envoyproxy.io" \
-	"envoyextensionpolicy gateway.envoyproxy.io" \
-	"securitypolicy gateway.envoyproxy.io" \
-	"aigatewayroute aigateway.envoyproxy.io" \
-	"aiservicebackend aigateway.envoyproxy.io"; do
-	read -r kind group <<<"$kind_group"
-	if kubectl api-resources --api-group="$group" 2>/dev/null | grep -qw "${kind}s\|${kind}"; then
-		kubectl delete "$kind" --all --all-namespaces --wait=false 2>/dev/null || true
-		strip_finalizers_for_kind "$kind" --all-namespaces
-	fi
-done
 
 # InferencePool CRs (gateway-api-inference-extension) — EPP controller
 # finalizer blocks the inferencepools CRD destroy.

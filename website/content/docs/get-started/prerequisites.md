@@ -131,11 +131,8 @@ an OpenTofu `backend` block cannot take a variable. Find them all with:
 grep -rn 'bucket ' --include=backend.tf opentofu/
 ```
 
-One cross-stack reader hardcodes it a second time — the
-`terraform_remote_state` data source in `opentofu/aws/llm-platform/data.tf`.
-Changing the backends and missing it leaves the reader pointing at a bucket
-that no longer receives writes: stale reads, no error. (The GCS bucket has its
-own pair of hardcoded readers, noted where that bucket is created.)
+(The GCS bucket has its own pair of hardcoded `terraform_remote_state` readers,
+noted where that bucket is created.)
 
 ## Tools
 

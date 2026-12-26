@@ -1,11 +1,10 @@
 ---
 # AI gateway layer — opt-in Flux umbrella (programme OD-3, amended 2026-09-26), CPU only.
 #
-# The Envoy Gateway and Agent Router controllers, the Semantic Router, and the
-# human/system Gateway `ai-gateway`, with its frontier backends in namespace
-# llm-gateway. The GPU fleet (llm-platform) routes through it. Depends on
-# agentgateway-system for the shared controller and AI Flux sources so
-# ai-gateway and agent-platform can each be suspended alone.
+# The human/system Gateway `ai-gateway` (on agentgateway) with its frontier
+# backends in namespace `ai-gateway`. The GPU fleet (llm-platform) routes
+# through it. Depends on agentgateway-system for the shared controller and AI
+# Flux sources so ai-gateway and agent-platform can each be suspended alone.
 #
 # Live on aws-0 (owner, 2026-10-16): the agent factory runs here. A suspended
 # umbrella froze its children's own specs at the revision it last applied while
@@ -17,8 +16,8 @@
 #   flux suspend kustomization ai-gateway -n flux-system
 #
 # deletionPolicy Orphan: removing this object (a revert, a rename) must not
-# cascade into uninstalling Envoy Gateway and every Gateway on the cluster.
-# Tearing the layer down is explicit: aws-0-ai-gateway/README.md.
+# cascade into tearing down the serving Gateway. Tearing the layer down is
+# explicit: aws-0-ai-gateway/README.md.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

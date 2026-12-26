@@ -81,7 +81,7 @@ if acs.check_bundle(full({"overlay-security-gcp-0-cert-manager-public.yaml": "re
     fails.append("an out-of-scope gcp-0 overlay (Route53 federation) must not be judged")
 if not acs.check_bundle(full({"overlay-security-gcp-0-agent-secrets.yaml": "remoteRef:\n  key: certificates/priv.gcp.cluster.local/ca-chain\n  property: ca\n"})):
     fails.append("an AWS-shaped CA key in gcp-0's agent-secrets must fail")
-if not acs.check_bundle(full({"overlay-infrastructure-gcp-0-envoy-ai-gateway.yaml": "remoteRef:\n  key: platform-llm-api-keys\n"})):
+if not acs.check_bundle(full({"overlay-infrastructure-gcp-0-ai-gateway.yaml": "remoteRef:\n  key: platform-llm-api-keys\n"})):
     fails.append("the hand-made gateway-keys entry on gcp-0 must fail")
 # Partial vacuity: the zero-overlay guard alone passed both of these.
 if not acs.check_bundle(bundle({k: v for k, v in FULL.items() if k not in RUN})):
@@ -105,7 +105,7 @@ spec:
       - {{kind: ConfigMap, name: gke-gcp-0-vars}}
 """
 (tree / "clusters/gcp-0-agentgateway-system/infrastructure-agentgateway.yaml").write_text(child.format(path="./infrastructure/gcp-0/agentgateway"))
-(tree / "clusters/gcp-0-ai-gateway/infrastructure-envoy-ai-gateway.yaml").write_text(child.format(path="./infrastructure/gcp-0/envoy-ai-gateway"))
+(tree / "clusters/gcp-0-ai-gateway/infrastructure-ai-gateway.yaml").write_text(child.format(path="./infrastructure/gcp-0/ai-gateway"))
 (tree / "clusters/gcp-0-agent-platform/infrastructure-agent-router.yaml").write_text(child.format(path="./infrastructure/gcp-0/agent-router"))
 if acs.check_umbrellas(tree):
     fails.append("a substituted child on a gcp-0 overlay must pass")
@@ -132,20 +132,7 @@ if not acs.check_umbrellas(tree):
 if not acs.check_umbrellas(tree):
     fails.append("an umbrella with no Flux Kustomization child must fail")
 
-# GP-24 and GP-26: the gcp-0 patches must apply, not just leave no AWS string behind.
-KEYS = """apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata: {name: ai-gateway-api-keys, namespace: envoy-gateway-system}
-spec:
-  refreshPolicy: CreatedOnce
-  dataFrom:
-    - sourceRef: {generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: k1}}
----
-apiVersion: generators.external-secrets.io/v1alpha1
-kind: Password
-metadata: {name: k1, namespace: envoy-gateway-system}
-spec: {length: 48}
-"""
+# GP-26: the gcp-0 CA patches must apply, not just leave no AWS string behind.
 CA = """apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata: {name: openbao-ca, namespace: agent-system}
@@ -160,53 +147,21 @@ spec:
 ROOM_CA = CA.replace("{name: openbao-ca, namespace: agent-system}", "{name: room-broker-ca, namespace: agents}")
 
 
-def secrets(keys=KEYS, ca=CA, room_ca=ROOM_CA):
-    return acs.check_gcp0_secrets(bundle({"overlay-infrastructure-gcp-0-envoy-ai-gateway.yaml": keys,
-                                          "overlay-security-gcp-0-agent-secrets.yaml": ca,
+def secrets(ca=CA, room_ca=ROOM_CA):
+    return acs.check_gcp0_secrets(bundle({"overlay-security-gcp-0-agent-secrets.yaml": ca,
                                           "overlay-infrastructure-gcp-0-room-broker.yaml": room_ca}))
 
 
 if secrets():
-    fails.append("generated gateway keys and the GCP CA key must pass")
-if not secrets(keys=KEYS.replace("  refreshPolicy: CreatedOnce\n", "")):
-    fails.append("gateway keys regenerated on every refresh must fail")
-if not secrets(keys=KEYS.replace("spec:\n  refreshPolicy", "spec:\n  secretStoreRef: {kind: ClusterSecretStore, name: clustersecretstore}\n  refreshPolicy")):
-    fails.append("gateway keys still bound to a store must fail")
-if not secrets(keys=KEYS.replace("kind: Password, name: k1", "kind: Fake, name: k1")):
-    fails.append("gateway keys from a non-Password generator must fail")
-if not secrets(keys=KEYS.replace("metadata: {name: k1,", "metadata: {name: k2,")):
-    fails.append("gateway keys from a generator the render lacks must fail")
+    fails.append("the GCP CA key must pass")
 if not secrets(ca=CA.replace("openbao-priv-gcp-ca-chain", "openbao-priv-gcp-root-token")):
     fails.append("an openbao-ca reading any other entry must fail")
 if not secrets(room_ca=ROOM_CA.replace("{key: openbao-priv-gcp-ca-chain}", "{key: certificates/priv.gcp.cluster.local/ca-chain, property: ca}")):
     fails.append("a room-broker-ca reading the AWS-shaped entry must fail")
 if secrets(room_ca=""):
     fails.append("room-broker-ca is optional: a room-broker overlay without it must pass")
-if not secrets(keys="", ca=""):
-    fails.append("a render with neither ExternalSecret is vacuous and must fail")
-
-# The ai-gateway umbrella's llm-gateway child carries the budgets; without a
-# KVStore the rate-limit service has no backend.
-LLM_CHILD = """apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: llm-gateway, namespace: flux-system}
-spec: {path: ./infrastructure/base/llm-gateway}
-"""
-KV = "apiVersion: cloud.ogenki.io/v1alpha1\nkind: KVStore\nmetadata: {name: xplane-ai-gateway-ratelimit, namespace: envoy-gateway-system}\n"
-rl = pathlib.Path(tempfile.mkdtemp())
-(rl / "clusters/gcp-0-ai-gateway").mkdir(parents=True)
-# kustomize's own Kustomization has no metadata; it sits beside every child.
-(rl / "clusters/gcp-0-ai-gateway/kustomization.yaml").write_text("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n")
-if acs.check_ratelimit(bundle({"overlay-infrastructure-gcp-0-envoy-gateway.yaml": ""}), rl):
-    fails.append("no llm-gateway child needs no KVStore")
-(rl / "clusters/gcp-0-ai-gateway/infrastructure-llm-gateway.yaml").write_text(LLM_CHILD)
-if acs.check_ratelimit(bundle({"overlay-infrastructure-gcp-0-envoy-gateway.yaml": KV}), rl):
-    fails.append("llm-gateway with a KVStore in gcp-0's envoy-gateway must pass")
-if not acs.check_ratelimit(bundle({"overlay-infrastructure-gcp-0-envoy-gateway.yaml": ""}), rl):
-    fails.append("llm-gateway without a KVStore in gcp-0's envoy-gateway must fail")
-(rl / "clusters/gcp-0-ai-gateway/infrastructure-llm-gateway.yaml").write_text(LLM_CHILD.replace("name: llm-gateway", "name: llm-budgets"))
-if not acs.check_ratelimit(bundle({"overlay-infrastructure-gcp-0-envoy-gateway.yaml": ""}), rl):
-    fails.append("a renamed llm-gateway child without a KVStore must still fail")
+if not secrets(ca=""):
+    fails.append("a render without openbao-ca is vacuous and must fail")
 
 # test-gcp-metadata-server-cidr.py builds kustomize paths; charts are the part
 # only the rendered bundle shows.

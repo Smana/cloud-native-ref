@@ -95,7 +95,7 @@ for that mechanism. What differs between them beyond the tag is
 
 | Gateway | Namespaces allowed |
 |---|---|
-| `platform-tailscale-general` | `apps`, `demo`, `envoy-ai-gateway-system`, `envoy-gateway-system`, `observability`, `tooling` |
+| `platform-tailscale-general` | `agent-system`, `ai-gateway`, `apps`, `demo`, `merge-gate`, `observability`, `tooling` |
 | `platform-tailscale-admin` | `kube-system`, `observability`, `flux-system` |
 
 `kube-system` on the admin list is why Hubble UI — a plain `Service` in

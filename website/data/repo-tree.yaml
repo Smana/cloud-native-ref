@@ -37,9 +37,6 @@ entries:
       - path: opentofu/aws/eks/configure/
         kind: dir
         desc: Stage 2 — Cilium replaces the CNI, the Flux Operator is installed
-      - path: opentofu/aws/llm-platform/
-        kind: dir
-        desc: opt-in — S3 Files and IAM for the self-hosted LLM platform
       - path: opentofu/gcp/network/
         kind: dir
         desc: VPC, subnets, Cloud DNS, the GCP-side Tailscale subnet router

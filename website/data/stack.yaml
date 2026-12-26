@@ -39,7 +39,7 @@ groups:
         title: OpenTofu over Terraform
     items:
       - name: OpenTofu
-        role: Provisions every infrastructure stack — network, OpenBao, EKS, LLM platform
+        role: Provisions every infrastructure stack — network, OpenBao, EKS, GKE, model registries
         logo: opentofu
         url: https://opentofu.org
         strip: true
@@ -125,7 +125,7 @@ groups:
         pin: "`opentofu/config.tm.hcl` — `flux_instance_version`"
       - name: Gateway API CRDs
         short: Gateway API
-        role: The Gateway/HTTPRoute schema Cilium and Envoy Gateway both implement
+        role: The Gateway/HTTPRoute schema Cilium and agentgateway both implement
         url: https://gateway-api.sigs.k8s.io
         pin: "`opentofu/aws/eks/configure/variables.tf` — `gateway_api_version` default"
         strip: true
@@ -202,11 +202,6 @@ groups:
         role: Provisions the NLBs behind this platform's internet-facing Gateways
         url: https://kubernetes-sigs.github.io/aws-load-balancer-controller/
         pin: "`infrastructure/base/aws-load-balancer-controller/helmrelease.yaml`"
-      - name: AWS EFS CSI driver
-        role: Mounts S3 Files (POSIX-over-S3) for shared LLM model weights
-        url: https://github.com/kubernetes-sigs/aws-efs-csi-driver
-        pin: "`infrastructure/base/aws-efs-csi-driver/helmrelease.yaml`"
-        note: Chart 4.x ships driver v3.x, needed for S3 Files access points.
       - name: External DNS
         role: Watches HTTPRoutes and writes the matching Route 53 records
         url: https://kubernetes-sigs.github.io/external-dns/

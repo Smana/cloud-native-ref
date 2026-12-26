@@ -97,10 +97,6 @@ resource "kubectl_manifest" "flux_cluster_vars" {
       # security/base/openbao-endpoint/remote, when this cluster consumes the AWS
       # active OpenBao. Unused in GCP-only mode.
       openbao_target_ip = var.openbao_target_ip
-      # Secret Manager key for apps/base/ai/llm/hf-token-externalsecret.yaml.
-      # FLAT and dash-separated (GCP forbids "/") -- ADR-0023. Hand-created,
-      # only needed when the LLM platform is enabled on this cluster.
-      llm_hf_token_secret = "llm-platform-hf-token" # pragma: allowlist secret
 
       # Public DNS, for the federated Route53 path.
       # public_domain_name is gcp.cloud.ogenki.io -- gcp-0's OWN subdomain of

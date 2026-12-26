@@ -4,12 +4,9 @@ kind: Kustomization
 resources:
   - ai-gateway.yaml
   - llm.yaml
-  - llm-gateway.yaml
   - apps.yaml
   - crossplane-system.yaml
   - demo.yaml
-  - envoy-ai-gateway-system.yaml
-  - envoy-gateway-system.yaml
   - harbor.yaml
   - infrastructure.yaml
   - observability.yaml

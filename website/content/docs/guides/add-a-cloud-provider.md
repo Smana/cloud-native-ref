@@ -68,7 +68,6 @@ portability interface — **a manifest in `base/` may only read one of these**:
 | `identity_provider_url` | where ZITADEL actually lives ([ADR-0024]({{< relref "/docs/decisions/0024-identity-provider-per-cloud.md" >}})) |
 | `openbao_cidr` | the CIDR holding OpenBao's internal endpoint |
 | `openbao_snapshot_secret` | secret-store key, per-cloud grammar ([ADR-0023]({{< relref "/docs/decisions/0023-portable-secret-store-names.md" >}})) |
-| `llm_hf_token_secret` | as above |
 | `route53_public_zone_id` | the one public zone both clouds write to ([ADR-0019]({{< relref "/docs/decisions/0019-cross-cloud-dns-federation.md" >}})) |
 
 Everything else each stack publishes is **cloud-shaped and stays in that cloud's

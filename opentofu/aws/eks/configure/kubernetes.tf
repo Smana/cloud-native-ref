@@ -110,11 +110,7 @@ resource "kubectl_manifest" "flux_cluster_vars" {
       # GCP lineage stack landed; aws-0 was missing it, which made the runbook
       # unexecutable in the AWS-consumes-GCP direction. That is the direction
       # failback uses, so it is not the rare one.
-      openbao_target_ip = var.openbao_target_ip
-      # Secret Manager key for apps/base/ai/llm/hf-token-externalsecret.yaml.
-      # PATH-STYLE here because AWS Secrets Manager permits "/"; gcp-0's
-      # ConfigMap carries a flat dash-separated ID instead -- ADR-0023.
-      llm_hf_token_secret    = "/platform/llm/hf_token" # pragma: allowlist secret
+      openbao_target_ip      = var.openbao_target_ip
       karpenter_queue_name   = local.karpenter_queue_name
       route53_public_zone_id = data.aws_route53_zone.public.zone_id
       # Gemini on Vertex AI for ai-native-ref's model gateway (contract H3): the
