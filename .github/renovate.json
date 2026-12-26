@@ -136,6 +136,21 @@
       "automergeStrategy": "squash"
     },
     {
+      "description": "Maku merges the patch updates of deployed manifests, not Renovate. CI is green on a patch that widens a role: cloudnative-pg 0.29.2 (#2876) added `delete` on leases in a one-line diff and automerged. Maku's `deps-patch` policy reads the rendered proof and hands anything but a version change to a maintainer. It only learns from a merge a maintainer approved, so an automerge here also keeps it in shadow for ever. Same directories as the policy's `allowedFiles` (ai-native-ref, repository-cloud-native-ref.yaml). Minors still automerge under the rule above.",
+      "matchFileNames": [
+        "apps/**",
+        "flux/**",
+        "infrastructure/**",
+        "observability/**",
+        "security/**",
+        "tooling/**"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": false
+    },
+    {
       "description": "Never automerge the agent MCP servers. Each one is read-only by RBAC/CNP, not by the MCP protocol: a bump that adds a resource/prompt/template ships unauthorized, because `resources/*` and `prompts/*` bypass MCPRoute authorization entirely (review M5/I2). Read the release notes before bumping. octo-sts is included because CI never starts it, so a green PR proves nothing about the exchange still behaving.",
       "matchPackageNames": [
         "ghcr.io/controlplaneio-fluxcd/charts/flux-operator-mcp",
