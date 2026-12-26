@@ -92,6 +92,7 @@ if not acs.check_bundle(full({k: v.replace("issuer:", "issuerX:") for k, v in RU
     fails.append("run-token overlays with no issuer left to check must fail")
 
 tree = pathlib.Path(tempfile.mkdtemp())
+(tree / "clusters/gcp-0-agentgateway-system").mkdir(parents=True)
 (tree / "clusters/gcp-0-agent-platform").mkdir(parents=True)
 (tree / "clusters/gcp-0-ai-gateway").mkdir(parents=True)
 child = """apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -103,6 +104,7 @@ spec:
     substituteFrom:
       - {{kind: ConfigMap, name: gke-gcp-0-vars}}
 """
+(tree / "clusters/gcp-0-agentgateway-system/infrastructure-agentgateway.yaml").write_text(child.format(path="./infrastructure/gcp-0/agentgateway"))
 (tree / "clusters/gcp-0-ai-gateway/infrastructure-envoy-ai-gateway.yaml").write_text(child.format(path="./infrastructure/gcp-0/envoy-ai-gateway"))
 (tree / "clusters/gcp-0-agent-platform/infrastructure-agent-router.yaml").write_text(child.format(path="./infrastructure/gcp-0/agent-router"))
 if acs.check_umbrellas(tree):

@@ -47,7 +47,7 @@ FORBIDDEN = [
     (re.compile(r"platform-llm-api-keys"), "the hand-made AWS gateway-keys entry"),
 ]
 GKE_ISSUER = "https://container.googleapis.com/"
-UMBRELLAS = ("clusters/gcp-0-agent-platform", "clusters/gcp-0-ai-gateway")
+UMBRELLAS = ("clusters/gcp-0-agentgateway-system", "clusters/gcp-0-agent-platform", "clusters/gcp-0-ai-gateway")
 CLUSTER_VARS = "gke-gcp-0-vars"  # flux_cluster_vars in opentofu/gcp/gke/configure/kubernetes.tf
 
 
