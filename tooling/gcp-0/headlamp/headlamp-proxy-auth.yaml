@@ -28,6 +28,7 @@ spec:
     # which now runs as the user) was not verified against a live cluster
     # for this change -- narrowing further needs that evidence first.
     clusterRoleBinding:
+      create: true
       clusterRoleName: view
 
     config:
