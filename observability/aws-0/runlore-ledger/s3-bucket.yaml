@@ -1,0 +1,65 @@
+# RunLore's ledger backup: the memory that must survive a cluster rebuild. No `Delete` in
+# managementPolicies, so pruning leaves the bucket as it is (see
+# infrastructure/aws-0/cloudnative-pg/s3-bucket.yaml); remove it by hand.
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: xplane-runlore-ledger
+  labels:
+    cloud.ogenki.io/name: runlore-ledger
+  annotations:
+    crossplane.io/external-name: ${region}-ogenki-runlore-ledger
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    region: ${region}
+---
+# A bad save overwrites the one object; versioning is what undoes it.
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketVersioning
+metadata:
+  name: xplane-runlore-ledger
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    region: ${region}
+    bucketSelector:
+      matchLabels:
+        cloud.ogenki.io/name: runlore-ledger
+    versioningConfiguration:
+      status: Enabled
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketLifecycleConfiguration
+metadata:
+  name: xplane-runlore-ledger
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    region: ${region}
+    bucketSelector:
+      matchLabels:
+        cloud.ogenki.io/name: runlore-ledger
+    rule:
+      - id: expire-old-versions
+        status: Enabled
+        filter:
+          - prefix: ""
+        noncurrentVersionExpiration:
+          - noncurrentDays: 30
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketPublicAccessBlock
+metadata:
+  name: xplane-runlore-ledger
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    region: ${region}
+    bucketSelector:
+      matchLabels:
+        cloud.ogenki.io/name: runlore-ledger
+    blockPublicAcls: true
+    blockPublicPolicy: true
+    ignorePublicAcls: true
+    restrictPublicBuckets: true

@@ -1,0 +1,31 @@
+# The GCS counterpart of observability/aws-0/runlore-ledger. No `Delete` in managementPolicies:
+# pruning leaves the bucket as it is; remove it by hand.
+#
+# RunLore may not delete, and overwriting in GCS needs delete, so every save is a new object
+# rather than a new version. `age: 365` bounds them without risking the newest one over a long
+# teardown, which the AWS side's 30 days would.
+apiVersion: storage.gcp.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: xplane-runlore-ledger
+  namespace: runlore
+  annotations:
+    crossplane.io/external-name: ${project_id}-ogenki-runlore-ledger
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    location: ${region}
+    uniformBucketLevelAccess: true
+    publicAccessPrevention: enforced
+    forceDestroy: false
+    versioning:
+      enabled: true
+    lifecycleRule:
+      - action:
+          type: Delete
+        condition:
+          daysSinceNoncurrentTime: 30
+      - action:
+          type: Delete
+        condition:
+          age: 365

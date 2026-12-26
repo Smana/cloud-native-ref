@@ -16,6 +16,8 @@ resources:
   # Log generator for demo purposes — aws-0 only, see observability/gcp-0/kustomization.yaml.
   - ../base/loggen
   - ../base/metrics-server
+  # RunLore's ledger backup bucket. Outside the switch below: it is what outlives the sessions.
+  - runlore-ledger
   # RunLore SRE agent — consumes Alertmanager + the observability stack; its dashboard
   # ships from base on both clusters, its health alerts while the switch below is on.
   # RunLore, a session switch (RK15): on for a demo session, off after. Flip it with the Alertmanager
