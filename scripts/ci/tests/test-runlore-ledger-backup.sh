@@ -32,7 +32,10 @@ cat >"$WORK/bin/gcloud" <<'FAKE'
 #!/usr/bin/env bash
 if [ "$1 $2 $3" = "storage objects list" ]; then
   [ -e "$FAKE/fail-list" ] && exit 1
-  (cd "$FAKE/bucket" && find . -type f | sed 's|^\./||')
+  # value(name,noncurrent_time): the real command lists deleted versions too.
+  (cd "$FAKE/bucket" && find . -type f | sed 's|^\./||; s|$|\t|')
+  [ -e "$FAKE/noncurrent" ] && printf '%s\t2026-01-01T00:00:00+0000\n' "$(cat "$FAKE/noncurrent")"
+  exit 0
 elif [ "$1 $2" = "storage cp" ]; then
   src=${*: -2:1} dst=${*: -1}
   case "$src" in
@@ -96,6 +99,12 @@ for CLOUD in aws gcp; do
   ok "restore: saving allowed" may_save
   bg_save 30; sleep 1; kill -TERM "$PID"; wait "$PID"
   ok "restored and unchanged: no upload" puts 0
+
+  if [ "$CLOUD" = gcp ]; then
+    fresh; seed kept; echo c/outcomes-29990101T000000.000000000Z.jsonl >"$D/noncurrent"
+    ok "deleted newest copy: exit 0" run restore
+    ok "deleted newest copy: the newest live one is restored" is "$L" kept
+  fi
 
   fresh
   ok "bucket has no copy: exit 0" run restore
