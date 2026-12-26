@@ -112,30 +112,6 @@ turns accumulation into something closer to learning. A recall that never
 resolves is rejected by the decay gate rather than being recommended forever,
 and a 👎 in Slack feeds the same ledger.
 
-### The ledger backup
-
-The ledger is copied to a bucket, so a cluster rebuild keeps RunLore's memory. Two containers in
-RunLore's pod do it (`observability/base/runlore/scripts/ledger-backup.sh`):
-
-```mermaid
-flowchart LR
-  B[(Ledger bucket)] -->|no ledger on the volume| R[init: ledger-restore]
-  R --> V[(Volume)]
-  M[runlore] --> V
-  V --> S[sidecar: ledger-save]
-  S -->|every 5 min, and on stop| B
-```
-
-| | aws-0 | gcp-0 |
-|---|---|---|
-| Bucket | `<region>-ogenki-runlore-ledger` | `<project>-ogenki-runlore-ledger` |
-| Object | `<cluster>/outcomes.jsonl`, overwritten and versioned | one `<cluster>/outcomes-<time>.jsonl` per save; the newest is restored |
-| RunLore may | list, read and write that object | create and read in that bucket |
-| Old copies expire after | 30 days | 365 days |
-
-- While the bucket's state is unknown, nothing is uploaded. `ledger-backup: ERROR` in the logs says so.
-- Neither container stops RunLore from starting or running.
-
 Recall confidence is gated by an LLM reranker on a calibrated 0–1 match score
 rather than a raw BM25 magnitude — which is what removed the need to hand-tune
 scoring thresholds per corpus on this cluster.
@@ -154,6 +130,33 @@ What you do with a draft decides what RunLore does next:
 | close it with `needs-work` | may propose a better draft at once |
 | close it without a label | stays quiet about that cause for 90 days |
 | close it with `not-kb-worthy` | never proposes it again |
+
+### The ledger backup
+
+The ledger is copied to a bucket, so a cluster rebuild keeps RunLore's memory. Two containers in
+RunLore's pod do it (`observability/base/runlore/scripts/ledger-backup.sh`,
+[ADR-0068]({{< relref "/docs/decisions/0068-runlore-ledger-backup-sidecar.md" >}})):
+
+```mermaid
+flowchart LR
+  B[(Ledger bucket)] -->|no ledger on the volume| R[init: ledger-restore]
+  R --> V[(Volume)]
+  M[runlore] --> V
+  V --> S[sidecar: ledger-save]
+  S -->|every 5 min, and on stop| B
+```
+
+| | aws-0 | gcp-0 |
+|---|---|---|
+| Bucket | `<region>-ogenki-runlore-ledger` | `<project>-ogenki-runlore-ledger` |
+| Object | `<cluster>/outcomes.jsonl`, overwritten and versioned | one `<cluster>/outcomes-<time>.jsonl` per save; the newest is restored |
+| RunLore may | list, read and write that object | create and read in that bucket |
+| Old copies expire after | 30 days | 365 days |
+
+- While the bucket's state is unknown, nothing is uploaded. `ledger-backup: ERROR` in the logs says so.
+- After a failed restore, or a ledger lost on the volume, saving stays off until a pod restart restores
+  the saved history.
+- Neither container stops RunLore from starting or running.
 
 ## The model and its cost
 
