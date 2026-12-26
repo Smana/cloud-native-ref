@@ -76,6 +76,12 @@ vlogs` groups — `loggen` in `base/loggen/demo-vmrule.yaml` and `agent-platform
 written inline in a HelmRelease `values:` block are repo-authored but not seen by the script; there
 are none today.
 
+**A rule that parses can still be wrong.** `for: 24h` instead of `for: 5m` silences an alert, and
+every check above stays green. A unit test in `tests/<subject>.test.yaml` states when an alert must
+fire and when it must not; `scripts/ci/alert_rule_tests.py` replays them all with `promtool test
+rules`, on a `VMRule` or on an App claim's `alertingRules`. Add one with any change to when an alert
+fires. Maku's tester writes them before the fix, as the task's test contract.
+
 PromQL is a subset of MetricsQL, so this gate can in principle reject a valid expression. Nothing
 relies on MetricsQL-only syntax today. When someone hits it, the fix is not to delete the gate:
 rewrite in PromQL, or isolate the rule in its own group with a `type` the script skips, so the hole
