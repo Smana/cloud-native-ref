@@ -58,12 +58,12 @@ data "aws_iam_policy_document" "trust" {
       values   = ["sts.amazonaws.com"]
     }
     # AWS STS AssumeRoleWithWebIdentity only exposes `aud` and `sub` for external OIDC
-    # providers (not `job_workflow_ref`). Pin `sub` strictly to main; cosign verification on
-    # pull pins the exact `model-weights.yaml@refs/heads/main` workflow identity.
+    # providers (not `job_workflow_ref`). Pin `sub` strictly to main's immutable subject;
+    # cosign verification on pull pins the exact `model-weights.yaml@refs/heads/main` workflow.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:ref:refs/heads/main"]
+      values   = [var.github_oidc_sub]
     }
   }
 }
