@@ -14,9 +14,10 @@ variable "models" {
   type        = set(string)
 }
 
-variable "github_repository" {
-  type    = string
-  default = "Smana/ai-native-ref"
+variable "github_oidc_sub" {
+  description = "Exact GitHub OIDC `sub` claim for main (ai-native-ref uses immutable subjects: gh api repos/Smana/ai-native-ref/actions/oidc/customization/sub)"
+  type        = string
+  default     = "repo:Smana@4101366/ai-native-ref@1421825316:ref:refs/heads/main"
 }
 
 variable "tags" {

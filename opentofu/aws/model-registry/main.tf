@@ -1,6 +1,5 @@
 locals {
   registry = "${data.aws_caller_identity.this.account_id}.dkr.ecr.${var.region}.amazonaws.com/${var.prefix}"
-  workflow = "${var.github_repository}/.github/workflows/model-weights.yaml@refs/heads/main"
 }
 
 data "aws_caller_identity" "this" {}
@@ -58,16 +57,13 @@ data "aws_iam_policy_document" "trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+    # AWS STS AssumeRoleWithWebIdentity only exposes `aud` and `sub` for external OIDC
+    # providers (not `job_workflow_ref`). Pin `sub` strictly to main's immutable subject;
+    # cosign verification on pull pins the exact `model-weights.yaml@refs/heads/main` workflow.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:ref:refs/heads/main"]
-    }
-    # `sub` names the branch only: without this, any workflow on main could push.
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:job_workflow_ref"
-      values   = [local.workflow]
+      values   = [var.github_oidc_sub]
     }
   }
 }

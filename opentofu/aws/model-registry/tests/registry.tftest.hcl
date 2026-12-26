@@ -22,8 +22,8 @@ run "one_workflow_pushes_to_one_prefix" {
   }
   assert {
     condition = one([for c in data.aws_iam_policy_document.trust.statement[0].condition : c.values
-    if endswith(c.variable, ":job_workflow_ref")]) == tolist(["Smana/ai-native-ref/.github/workflows/model-weights.yaml@refs/heads/main"])
-    error_message = "the role must trust the model-weights workflow on main only"
+    if endswith(c.variable, ":sub")]) == tolist(["repo:Smana@4101366/ai-native-ref@1421825316:ref:refs/heads/main"])
+    error_message = "the role must trust Smana/ai-native-ref on main's immutable subject only"
   }
   assert {
     condition     = jsondecode(aws_ecr_lifecycle_policy.model["example"].policy).rules[0].selection.tagPatternList == ["r*"]

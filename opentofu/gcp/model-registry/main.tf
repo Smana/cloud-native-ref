@@ -62,7 +62,7 @@ resource "google_service_account" "push" {
 resource "google_service_account_iam_member" "wif" {
   service_account_id = google_service_account.push.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repository}:ref:refs/heads/main"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${var.github_oidc_sub}"
 }
 
 # On this repository, not the project. Writer cannot delete.
