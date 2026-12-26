@@ -368,8 +368,10 @@ spec:
         # Hubble Relay, for the network_drops tool below. Relay lives in
         # kube-system, not observability, so it needs its own rule.
         #
-        # Port 80 is Relay's PLAINTEXT gRPC listener -- the one hubble-ui's
-        # backend already uses. `hubble-disable-tls=false` in cilium-config
+        # 4245 is the port of Relay's POD. The Service maps 80 to it, and a policy is
+        # checked after that translation: with 80 here every call was denied. It is
+        # Relay's PLAINTEXT gRPC listener -- the one hubble-ui's backend already
+        # uses. `hubble-disable-tls=false` in cilium-config
         # refers to the Relay-to-agent mTLS, not this client port, so `tls: true`
         # here would fail against a listener that speaks no TLS.
         - to:
@@ -380,7 +382,7 @@ spec:
                 matchLabels:
                   k8s-app: hubble-relay
           ports:
-            - port: 80
+            - port: 4245
               protocol: TCP
         # The agent factory's API (feature 14): POST /v1/tasks and the verdict, 8082 on its Service.
         - to:
