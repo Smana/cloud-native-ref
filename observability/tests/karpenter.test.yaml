@@ -1,0 +1,36 @@
+# When the node-registration alert must fire, and when it must stay quiet. Format: scripts/ci/alert_rule_tests.py
+# The alert's nodepool label is `nodepool`, so that the description's {{ $labels.nodepool }} resolves.
+rule_files: [../aws-0/victoria-metrics-k8s-stack/vmrules/karpenter.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a NodeClaim that never registers fires after 10 minutes, before Karpenter deletes it at 15
+    interval: 1m
+    input_series:
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound",karpenter_sh_nodepool="default",name="default-abcde",namespace="karpenter",job="karpenter"}', values: "1x15"}
+    alert_rule_test:
+      - {eval_time: 9m, alertname: KarpenterCanNotRegisterNewNodes, exp_alerts: []}
+      - eval_time: 12m
+        alertname: KarpenterCanNotRegisterNewNodes
+        exp_alerts:
+          - exp_labels: {severity: warning, nodepool: default}
+  - name: a NodeClaim that registers after 3 minutes never fires
+    interval: 1m
+    input_series:
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound",karpenter_sh_nodepool="default",name="default-fghij",namespace="karpenter",job="karpenter"}', values: "1x3"}
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="True",reason="Registered",karpenter_sh_nodepool="default",name="default-fghij",namespace="karpenter",job="karpenter"}', values: "0x3 1x20"}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: KarpenterCanNotRegisterNewNodes, exp_alerts: []}
+      - {eval_time: 10m, alertname: KarpenterCanNotRegisterNewNodes, exp_alerts: []}
+      - {eval_time: 20m, alertname: KarpenterCanNotRegisterNewNodes, exp_alerts: []}
+  - name: two stuck NodeClaims of one nodepool give one alert, one per nodepool
+    interval: 1m
+    input_series:
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound",karpenter_sh_nodepool="default",name="default-abcde",namespace="karpenter",job="karpenter"}', values: "1x15"}
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound",karpenter_sh_nodepool="default",name="default-01234",namespace="karpenter",job="karpenter"}', values: "1x15"}
+      - {series: 'operator_nodeclaim_status_condition_count{type="Registered",status="Unknown",reason="NodeNotFound",karpenter_sh_nodepool="gpu",name="gpu-abcde",namespace="karpenter",job="karpenter"}', values: "1x15"}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KarpenterCanNotRegisterNewNodes
+        exp_alerts:
+          - exp_labels: {severity: warning, nodepool: default}
+          - exp_labels: {severity: warning, nodepool: gpu}
