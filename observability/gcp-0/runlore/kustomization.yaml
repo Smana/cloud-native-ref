@@ -8,6 +8,7 @@ kind: Kustomization
 resources:
   - ../../base/runlore
   - workloadidentity.yaml
+  - gcs-bucket.yaml
   - cnp-identity-provider.yaml
   - configmap-factory-ca.yaml
 
