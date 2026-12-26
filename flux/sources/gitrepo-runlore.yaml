@@ -46,4 +46,7 @@ spec:
     #
     # A released tag closes that: chart and image are cut from the same commit by
     # the same release, and the image is immutable.
-    tag: v0.20.0
+    #
+    # RELEASE CANDIDATE (2026-12-26), tested on aws-0 before v0.21.0 is cut. Same rule:
+    # chart and image come from the same tag. Go to v0.21.0 in both files once it is out.
+    tag: v0.21.0-rc.1

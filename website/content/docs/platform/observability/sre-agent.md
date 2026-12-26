@@ -129,8 +129,8 @@ External Secret; no credential is ever inlined.
 | | |
 |---|---|
 | Chart | `deploy/helm/runlore` from the `runlore` `GitRepository` |
-| Source | `flux/sources/gitrepo-runlore.yaml`, pinned to tag `v0.20.0` |
-| Image | `0.20.0` — signed, multi-arch, SBOM-attested |
+| Source | `flux/sources/gitrepo-runlore.yaml`, pinned to tag `v0.21.0-rc.1` |
+| Image | `0.21.0-rc.1` — signed, multi-arch, SBOM-attested |
 | Workload | `StatefulSet`, `replicaCount: 1`: the outcome ledger and the factory soaks live on its volume, and a StatefulSet keeps its claim across restarts |
 | Storage | one RWO 1Gi PVC, via `volumeClaimTemplates` — platform default class (`gp3` on aws-0, `standard-rwo` on gcp-0) |
 | Identity | `aws-0`: EKS Pod Identity `xplane-runlore` bound to the `runlore` ServiceAccount. `gcp-0`: a `GCPWorkloadIdentity` claim (`observability/gcp-0/runlore/workloadidentity.yaml`) — a direct principal binding carrying viewer roles only |
