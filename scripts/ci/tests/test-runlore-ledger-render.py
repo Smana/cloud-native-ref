@@ -118,6 +118,11 @@ check(sorted(actions) == ["s3:GetObject", "s3:ListBucket", "s3:PutObject"], f"aw
 grants = docs("observability/gcp-0/runlore/workloadidentity.yaml")[0]["spec"].get("bucketRoles", [])
 check(sorted(g["role"] for g in grants) == ["roles/storage.objectCreator", "roles/storage.objectViewer"],
       f"gcp: RunLore's bucket roles are {grants}")
+# Pod Identity variables are injected only when a pod is created, so observability must wait for the
+# association: it depends on eks-pod-identities, which waits for what it health-checks.
+checks = docs("clusters/aws-0/security/eks-pod-identities.yaml")[0]["spec"]["healthChecks"]
+check(any((c["kind"], c["name"], c["namespace"]) == ("EPI", "xplane-runlore", "runlore") for c in checks),
+      "aws-0 does not wait for RunLore's Pod Identity")
 
 if problems:
     print("\n".join(problems))
