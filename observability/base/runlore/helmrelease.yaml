@@ -39,6 +39,89 @@ spec:
       # Revision repackages whenever the GitRepository's observed commit changes,
       # which is what tracking an in-review branch actually needs.
       reconcileStrategy: Revision
+  # The ledger backup: the chart has no option for extra containers. The script and its rules are
+  # in scripts/ledger-backup.sh. ledger-save is a native sidecar, so it stops after RunLore and its
+  # last save has everything. Neither has a probe: a failing one would take RunLore out of service.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: runlore
+            patch: |
+              apiVersion: apps/v1
+              kind: StatefulSet
+              metadata:
+                name: runlore
+              spec:
+                template:
+                  spec:
+                    initContainers:
+                      - name: ledger-restore
+                        image: &image ghcr.io/smana/openbao-snapshot:v0.3.1
+                        # Never blocks the pod: bounded, and always exit 0. A killed script cannot log.
+                        command:
+                          - sh
+                          - -c
+                          - >-
+                            timeout -k 5 60 sh /scripts/ledger-backup.sh restore ||
+                            echo 'ledger-backup: ERROR restore did not finish, saving is off until a start restores it'
+                        env:
+                          - {name: CLOUD, value: aws}
+                          - {name: BUCKET_NAME, value: "${region}-ogenki-runlore-ledger"}
+                          - {name: CLUSTER_NAME, value: "${cluster_name}"}
+                          - {name: AWS_REGION, value: "${region}"}
+                          - {name: HOME, value: /tmp}
+                        securityContext:
+                          runAsNonRoot: true
+                          runAsUser: 65532
+                          runAsGroup: 65532
+                          allowPrivilegeEscalation: false
+                          readOnlyRootFilesystem: true
+                          capabilities: {drop: [ALL]}
+                        # gcloud storage cp peaks near 200Mi (security/base/openbao-snapshot).
+                        resources:
+                          requests: {cpu: 10m, memory: 128Mi}
+                          limits: {cpu: 500m, memory: 512Mi}
+                        volumeMounts:
+                          - {name: catalog, mountPath: /var/lib/runlore/catalog}
+                          - {name: ledger-state, mountPath: /state}
+                          - {name: ledger-script, mountPath: /scripts, readOnly: true}
+                          - {name: ledger-tmp, mountPath: /tmp}
+                      - name: ledger-save
+                        image: *image
+                        restartPolicy: Always
+                        command: [sh, /scripts/ledger-backup.sh, save]
+                        env:
+                          - {name: CLOUD, value: aws}
+                          - {name: BUCKET_NAME, value: "${region}-ogenki-runlore-ledger"}
+                          - {name: CLUSTER_NAME, value: "${cluster_name}"}
+                          - {name: AWS_REGION, value: "${region}"}
+                          - {name: HOME, value: /tmp}
+                        securityContext:
+                          runAsNonRoot: true
+                          runAsUser: 65532
+                          runAsGroup: 65532
+                          allowPrivilegeEscalation: false
+                          readOnlyRootFilesystem: true
+                          capabilities: {drop: [ALL]}
+                        # gcloud storage cp peaks near 200Mi (security/base/openbao-snapshot).
+                        resources:
+                          requests: {cpu: 10m, memory: 128Mi}
+                          limits: {cpu: 500m, memory: 512Mi}
+                        volumeMounts:
+                          - {name: catalog, mountPath: /var/lib/runlore/catalog}
+                          - {name: ledger-state, mountPath: /state}
+                          - {name: ledger-script, mountPath: /scripts, readOnly: true}
+                          - {name: ledger-tmp, mountPath: /tmp}
+                    volumes:
+                      - name: ledger-state
+                        emptyDir: {sizeLimit: 64Mi}
+                      - name: ledger-tmp
+                        emptyDir: {sizeLimit: 64Mi}
+                      - name: ledger-script
+                        configMap:
+                          name: runlore-ledger-backup
   driftDetection:
     mode: enabled
   # Base values first (always shipped), the agent factory's notifier values second
