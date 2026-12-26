@@ -183,7 +183,7 @@ on some unrelated HelmRelease, far from the actual cause.
   |---|---|---|
   | VictoriaMetrics (`vmsingle`) | 8428 | `query_metrics` |
   | VictoriaLogs | 9428 | `query_logs` |
-  | Hubble Relay (`kube-system`) | 80 (plaintext gRPC) | `network_drops` |
+  | Hubble Relay (`kube-system`) | 4245, the pod port behind the Service's 80 (plaintext gRPC) | `network_drops` |
   | Maku's factory (`agent-system`) | 8082 | the hand-off and the verdict |
   | Alertmanager | 9093 | the post-merge check |
 
