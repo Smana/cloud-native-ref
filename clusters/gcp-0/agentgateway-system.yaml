@@ -1,0 +1,23 @@
+---
+# Shared agentgateway controller, its CRDs, and the AI Flux sources — gcp-0's
+# twin of clusters/aws-0/agentgateway-system.yaml. Both ai-gateway and
+# agent-platform depend on it so either can be suspended alone.
+#
+# deletionPolicy Orphan: removing this object must not cascade into uninstalling
+# the agentgateway CRDs or deleting every Gateway.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agentgateway-system
+  namespace: flux-system
+spec:
+  suspend: false
+  prune: true
+  deletionPolicy: Orphan
+  interval: 5m0s
+  timeout: 5m0s
+  # The children's directory in the ai-native-ref artifact (ADR-0057, split design H1).
+  path: ./clusters/gcp-0-agentgateway-system
+  sourceRef:
+    kind: OCIRepository
+    name: ai-native-ref

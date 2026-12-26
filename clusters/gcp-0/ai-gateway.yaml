@@ -1,8 +1,9 @@
 ---
 # AI gateway layer, gcp-0's opt-in umbrella (the aws-0 twin, GCP parity). The
 # Envoy Gateway and Agent Router controllers, the Semantic Router, and the
-# frontier routes. agent-platform and llm-platform depend on it; the agents
-# themselves call agentgateway (ADR-0053), not this layer.
+# frontier routes. llm-platform depends on it; both ai-gateway and
+# agent-platform depend on agentgateway-system for the shared controller and
+# AI Flux sources.
 #
 # Live on gcp-0 (runbook 14 step 6): the agent factory runs here while aws-0 is
 # torn down. `llm-platform` stays suspended.
@@ -30,3 +31,5 @@ spec:
   sourceRef:
     kind: OCIRepository
     name: ai-native-ref
+  dependsOn:
+    - name: agentgateway-system

@@ -3,15 +3,15 @@
 #
 # The Envoy Gateway and Agent Router controllers, the Semantic Router, and the
 # human/system Gateway `ai-gateway`, with its frontier backends in namespace
-# llm-gateway. The GPU fleet (llm-platform) routes through it. The agents do not:
-# since ADR-0053 they call agentgateway, which ships in the agent-platform
-# umbrella. agent-platform still depends on this one for the shared controllers.
+# llm-gateway. The GPU fleet (llm-platform) routes through it. Depends on
+# agentgateway-system for the shared controller and AI Flux sources so
+# ai-gateway and agent-platform can each be suspended alone.
 #
 # Live on aws-0 (owner, 2026-10-16): the agent factory runs here. A suspended
 # umbrella froze its children's own specs at the revision it last applied while
 # their content followed main, so a child-spec change (phase H's agent-router
-# health check) never landed. gcp-0's twin is live too. `llm-platform` and
-# `agent-platform` depend on this one.
+# health check) never landed. gcp-0's twin is live too. `llm-platform` depends
+# on this one.
 #
 # Pause it on this cluster (Git sets it back on the next flux-system sync):
 #   flux suspend kustomization ai-gateway -n flux-system
@@ -35,3 +35,5 @@ spec:
   sourceRef:
     kind: OCIRepository
     name: ai-native-ref
+  dependsOn:
+    - name: agentgateway-system
