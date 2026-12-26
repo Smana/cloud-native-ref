@@ -137,16 +137,12 @@ run.
 ### Option 4: Native `ValidatingAdmissionPolicy` (CEL, in-tree)
 
 Kubernetes' CEL-based, in-tree admission policy mechanism — no webhook,
-no extra pods. Present in this repository exactly once, and not as the
-platform's policy engine: `infrastructure/base/envoy-gateway/helmrelease.yaml`
-notes that the `gateway-api` chart's own bundled CRDs ship a
-`safe-upgrades` `ValidatingAdmissionPolicy` that refuses CRD downgrades,
-which conflicts with this platform's separately pinned Gateway API CRDs
-and is why that chart's `crds: Skip` install mode is set. That is a
-CRD-protection policy shipped by an upstream chart, unrelated to workload
-security policy, and `envoy-gateway` itself is an opt-in component wired
-only into the LLM platform's cluster directory
-(`clusters/aws-0-llm-platform/`), not the default cluster.
+no extra pods. Historically present in this repository only via the
+now-retired Envoy Gateway chart's bundled `gateway-api` CRDs, which
+shipped a `safe-upgrades` `ValidatingAdmissionPolicy` that refused CRD
+downgrades and conflicted with this platform's separately pinned Gateway
+API CRDs (`crds: Skip`). That was a CRD-protection policy shipped by an
+upstream chart, unrelated to workload security policy.
 
 **Pros**:
 - No webhook in the request path at all — the check runs inside the API
@@ -295,10 +291,6 @@ of Kyverno, since mutation and generation still need a controller.
   from the `kyverno` `GitRepository`
 - `flux/sources/gitrepo-kyverno.yaml`, `flux/sources/helmrepo-kyverno.yaml`
   — the Git and Helm source pins
-- `infrastructure/base/envoy-gateway/helmrelease.yaml` — the one
-  repository reference to `ValidatingAdmissionPolicy`, a CRD-protection
-  policy shipped by the `gateway-api` chart, unrelated to workload
-  security policy
 - [Platform
   Constitution]({{< relref "/docs/reference/platform-constitution.md#33-security-context" >}})
   §3.3 — the security-context baseline this admission layer enforces
