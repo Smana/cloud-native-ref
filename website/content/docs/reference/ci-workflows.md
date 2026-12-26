@@ -140,7 +140,8 @@ under `ciOnly`, with the reason.
 Patch and minor dependency updates carry `automerge: true` in
 `.github/renovate.json`, so GitHub squash-merges them the moment the last
 required check reports success. No human step. **Majors never automerge** and
-still wait for someone.
+still wait for someone, and so do the [two carve-outs](#the-two-carve-outs)
+below: deployed manifests, which Maku judges, and the Grafana plugin pins.
 
 Three properties above are what make that safe rather than reckless, and all
 three have to hold:
@@ -161,9 +162,20 @@ on a 0.x project that is routinely a breaking change — the semantic-router
 chart restructuring its values schema is this repo's own scar. Automerge covers
 those too. The answer when a package proves untrustworthy is to bound it with
 `allowedVersions`, the way the two rules at the bottom of `renovate.json`
-already do, rather than to narrow the automerge rule.
+already do.
 
-#### The one carve-out
+#### The two carve-outs
+
+**Deployed manifests** (YAML under `apps`, `flux`, `infrastructure`,
+`observability`, `security` and `tooling`) never automerge through Renovate, at
+any update type. The required checks prove that a bump renders and validates, not
+that it only changes versions: cloudnative-pg 0.29.2
+([#2876](https://github.com/Smana/cloud-native-ref/pull/2876)) added `delete` on
+leases to a role in a one-line diff, and every check was green. Maku's
+`deps-patch` and `deps-minor` policies read the rendered manifests instead, and
+hand anything but a version change to a maintainer. While they are in `shadow`,
+a maintainer approves each one, and those approvals are the evidence that lets a
+policy go live.
 
 The **Grafana plugin pins** in
 `observability/base/victoria-metrics-k8s-stack/vm-common-helm-values-configmap.yaml`

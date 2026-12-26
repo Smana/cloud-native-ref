@@ -136,7 +136,7 @@
       "automergeStrategy": "squash"
     },
     {
-      "description": "Maku merges the patch updates of deployed manifests, not Renovate. CI is green on a patch that widens a role: cloudnative-pg 0.29.2 (#2876) added `delete` on leases in a one-line diff and automerged. Maku's `deps-patch` policy reads the rendered proof and hands anything but a version change to a maintainer. It only learns from a merge a maintainer approved, so an automerge here also keeps it in shadow for ever. Same directories as the policy's `allowedFiles` (ai-native-ref, repository-cloud-native-ref.yaml). Minors still automerge under the rule above.",
+      "description": "Maku merges the patch and minor updates of deployed manifests, not Renovate. CI is green on a patch that widens a role: cloudnative-pg 0.29.2 (#2876) added `delete` on leases in a one-line diff and automerged. Maku's `deps-patch` and `deps-minor` policies read the rendered proof and hand anything but a version change to a maintainer. They only learn from a merge a maintainer approved, so an automerge here also keeps them in shadow for ever. Same directories as the policies' `allowedFiles` (ai-native-ref, repository-cloud-native-ref.yaml).",
       "matchFileNames": [
         "apps/**",
         "flux/**",
@@ -146,6 +146,7 @@
         "tooling/**"
       ],
       "matchUpdateTypes": [
+        "minor",
         "patch"
       ],
       "automerge": false
