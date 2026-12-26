@@ -16,3 +16,30 @@ patches:
   # No `target:` block, deliberately -- see security/aws-0/zitadel for the same
   # note. With one, kustomize silently renders the base unpatched.
   - path: helmrelease.yaml
+  # postRenderers is a list, which a merge patch would replace whole: append a second patch
+  # that changes only the cloud of the ledger backup containers.
+  - target:
+      kind: HelmRelease
+      name: runlore
+    patch: |
+      - op: add
+        path: /spec/postRenderers/0/kustomize/patches/-
+        value:
+          target:
+            kind: StatefulSet
+            name: runlore
+          patch: |
+            apiVersion: apps/v1
+            kind: StatefulSet
+            metadata:
+              name: runlore
+            spec:
+              template:
+                spec:
+                  initContainers:
+                    - name: ledger-restore
+                      env: &gcp
+                        - {name: CLOUD, value: gcp}
+                        - {name: BUCKET_NAME, value: "${project_id}-ogenki-runlore-ledger"}
+                    - name: ledger-save
+                      env: *gcp
