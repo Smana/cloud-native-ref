@@ -17,10 +17,11 @@ latest() {
         --query 'length(Contents || `[]`)' --output text) || return 1
       [ "$n" = 0 ] || echo "s3://$BUCKET_NAME/$PREFIX.jsonl" ;;
     gcp)
-      # `objects list`, not `ls`: `ls` also fails when nothing matches.
+      # `objects list`, not `ls`: `ls` also fails when nothing matches. It lists deleted
+      # versions too, which carry a noncurrent_time and cannot be read by name.
       names=$(timeout 30 gcloud storage objects list "gs://$BUCKET_NAME/$CLUSTER_NAME/**" \
-        --format='value(name)') || return 1
-      name=$(printf '%s\n' "$names" | grep "^$PREFIX-.*\.jsonl$" | sort | tail -n 1)
+        --format='value(name,noncurrent_time)') || return 1
+      name=$(printf '%s\n' "$names" | sed -n "s|^\($PREFIX-[^[:space:]]*\.jsonl\)[[:space:]]*$|\1|p" | sort | tail -n 1)
       [ -z "$name" ] || echo "gs://$BUCKET_NAME/$name" ;;
     *) return 1 ;;
   esac
