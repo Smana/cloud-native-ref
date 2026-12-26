@@ -72,6 +72,16 @@ NON_MANIFEST_FILES = {
     # Stack registry the App Wizard reads via STACKS_PATH (SPEC-008 FR-006).
     "apps/stacks.yaml",
 }
+# The one pattern: alert rule tests (scripts/ci/alert_rule_tests.py). An agent adds one with each fix
+# and may not edit this file. A manifest named like one is still rendered if an overlay deploys it.
+RULE_TESTS = re.compile(r"observability/tests/[^/]+\.test\.yaml")
+
+
+def is_manifest(path):
+    """Whether a YAML file under a manifest dir is a Kubernetes manifest."""
+    name = path.as_posix()
+    return name not in NON_MANIFEST_FILES and not RULE_TESTS.fullmatch(name)
+
 
 # Same fixture values CI passed to kubeconform. Substituted so that
 # ${private_domain_name} in a DNS-1123 field validates as a hostname.
@@ -1153,7 +1163,7 @@ def main_proof(outdir):
     files = proof.consumed_files(overlays)
     for root in MANIFEST_DIRS:
         for path in sorted(pathlib.Path(root).rglob("*.yaml")):
-            if path.as_posix() in NON_MANIFEST_FILES or any(o in path.parents for o in overlays):
+            if not is_manifest(path) or any(o in path.parents for o in overlays):
                 continue
             text = substitute(path.read_text(encoding="utf-8"), cluster_of(path))
             write_new(outdir / ("standalone-" + str(path).replace("/", "-")), text)
@@ -1245,7 +1255,7 @@ def main():
         if not base.exists():
             continue
         for path in sorted(base.rglob("*.yaml")):
-            if path.as_posix() in NON_MANIFEST_FILES:
+            if not is_manifest(path):
                 continue
             docs = load_docs(path)
             in_overlay = any(str(path).startswith(c + "/") for c in covered)

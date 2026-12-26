@@ -80,6 +80,11 @@ charts that we neither author nor can fix, and which are entitled to MetricsQL t
 rejects. **A gate that can go red on something the repo cannot fix gets switched off.** See
 `observability/AGENTS.md`.
 
+**`alert_rule_tests.py`** replays `observability/tests/*.test.yaml` with `promtool test rules`: whether
+an alert fires when it should, which parsing it cannot say. `tests/test-alert-rules.py` runs it in
+`task ci:test` and proves that it bites. `contract-tests.sh` is the test contract's runner: it hands
+each file to this script or to `tests/run.sh`.
+
 **`validate-alertmanager-templates.sh`** pulls the rendered Alertmanager config and template
 ConfigMap out of `.bundle/` — **every copy, not the first found**, since the chart renders once per
 cluster. It checks each config with `amtool check-config`, renders every templated string in the

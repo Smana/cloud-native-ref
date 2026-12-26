@@ -1,0 +1,23 @@
+# When image-gallery's availability alert must fire, and when it must stay quiet.
+# Format: scripts/ci/alert_rule_tests.py
+rule_files: [../../apps/platform/image-gallery/app.yaml]
+group_eval_order: [availability]  # http_errors reads dotted OpenTelemetry names, which promtool cannot parse
+evaluation_interval: 30s
+tests:
+  - name: no replica left fires after 2 minutes
+    interval: 1m
+    input_series:
+      - {series: 'kube_deployment_status_replicas_available{namespace="apps",deployment="image-gallery"}', values: "2x5 0x10"}
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ImageGalleryUnavailable, exp_alerts: []}
+      - {eval_time: 7m, alertname: ImageGalleryUnavailable, exp_alerts: []}
+      - eval_time: 9m
+        alertname: ImageGalleryUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, service: image-gallery, namespace: apps, deployment: image-gallery}
+  - name: a rollout that keeps one replica is not an outage
+    interval: 1m
+    input_series:
+      - {series: 'kube_deployment_status_replicas_available{namespace="apps",deployment="image-gallery"}', values: "2x3 1x10 2x3"}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ImageGalleryUnavailable, exp_alerts: []}

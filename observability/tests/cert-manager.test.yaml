@@ -1,0 +1,21 @@
+# When a certificate alert must fire, and when it must stay quiet. Format: scripts/ci/alert_rule_tests.py
+rule_files: [../base/victoria-metrics-k8s-stack/vmrules/cert-manager.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a certificate stuck for 15 minutes fires, an issued one never does
+    interval: 1m
+    input_series:
+      - {series: 'certmanager_certificate_ready_status{condition="True",exported_namespace="apps",name="stuck"}', values: "0x30"}
+      - {series: 'certmanager_certificate_ready_status{condition="True",exported_namespace="apps",name="issued"}', values: "1x30"}
+    alert_rule_test:
+      - {eval_time: 14m, alertname: CertificateNotReady, exp_alerts: []}
+      - eval_time: 16m
+        alertname: CertificateNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, condition: "True", exported_namespace: apps, name: stuck}
+  - name: an issuance that takes 10 minutes is not an incident
+    interval: 1m
+    input_series:
+      - {series: 'certmanager_certificate_ready_status{condition="True",exported_namespace="apps",name="slow"}', values: "0x10 1x20"}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: CertificateNotReady, exp_alerts: []}

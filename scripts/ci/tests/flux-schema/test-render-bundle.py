@@ -551,6 +551,17 @@ with tempfile.TemporaryDirectory() as cache:
         tgz, error = rb.cached_http_chart("https://oauth2-proxy.github.io/manifests", "oauth2-proxy", version, cache, run, lambda _: None)
         check(f"http range or absent pin {version!r}: left to helm", (tgz, error) == (None, None) and not calls)
 
+print("== what is not a manifest ==")
+for path, manifest in {
+    "observability/tests/cert-manager.test.yaml": False,
+    "apps/stacks.yaml": False,
+    "observability/tests/vmrule.yaml": True,
+    "observability/tests/nested/x.test.yaml": True,
+    "observability/base/x.test.yaml": True,
+    "apps/observability/tests/x.test.yaml": True,
+}.items():
+    check(f"{path}: {'rendered' if manifest else 'left out'}", rb.is_manifest(pathlib.Path(path)) is manifest)
+
 print()
 if FAILURES:
     print(f"FAIL: {len(FAILURES)} case(s): {', '.join(FAILURES)}", file=sys.stderr)
