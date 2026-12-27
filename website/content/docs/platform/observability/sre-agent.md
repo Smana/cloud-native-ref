@@ -82,6 +82,13 @@ investigation immediately. When a Flux failure keeps coming back with the same
 cause, the wait doubles each time, up to 12 hours. A critical alert always keeps
 the 30 minutes.
 
+**When something fails, RunLore says so.** A failed investigation gets four
+tries over about 20 minutes. At the hourly limit, alerts wait up to an hour for a
+free slot, critical ones first. If RunLore still gives up, `#alerts` gets one
+short "Not investigated" message with the reason. A finding that Slack does not
+accept is tried again for an hour. After a restart, RunLore asks Alertmanager
+which alerts are firing and picks up those nobody has looked at.
+
 ## From finding to fix, with Maku
 
 RunLore's base values know nothing about Maku. The `agent-platform` umbrella
@@ -174,8 +181,8 @@ External Secret; no credential is ever inlined.
 | | |
 |---|---|
 | Chart | `deploy/helm/runlore` from the `runlore` `GitRepository` |
-| Source | `flux/sources/gitrepo-runlore.yaml`, pinned to tag `v0.21.0` |
-| Image | `0.21.0` — signed, multi-arch, SBOM-attested |
+| Source | `flux/sources/gitrepo-runlore.yaml`, pinned to tag `v0.22.0` |
+| Image | `0.22.0` — signed, multi-arch, SBOM-attested |
 | Workload | `StatefulSet`, `replicaCount: 1`: the outcome ledger and the factory soaks live on its volume, and a StatefulSet keeps its claim across restarts |
 | Storage | one RWO 1Gi PVC, via `volumeClaimTemplates` — platform default class (`gp3` on aws-0, `standard-rwo` on gcp-0) |
 | Identity | `aws-0`: EKS Pod Identity `xplane-runlore` bound to the `runlore` ServiceAccount. `gcp-0`: a `GCPWorkloadIdentity` claim (`observability/gcp-0/runlore/workloadidentity.yaml`) — a direct principal binding: viewer roles on the project, create and read on the ledger bucket |
@@ -230,7 +237,7 @@ on some unrelated HelmRelease, far from the actual cause.
   | VictoriaLogs | 9428 | `query_logs` |
   | Hubble Relay (`kube-system`) | 4245, the pod port behind the Service's 80 (plaintext gRPC) | `network_drops` |
   | Maku's factory (`agent-system`) | 8082 | the hand-off and the verdict |
-  | Alertmanager | 9093 | the post-merge check |
+  | Alertmanager | 9093 | the alerts firing at start, and the post-merge check |
 
 - **The cloud identity endpoint.** On EKS, the Pod Identity endpoint
   (`169.254.170.23:80`) is allowed as the `host` entity, which is required on
