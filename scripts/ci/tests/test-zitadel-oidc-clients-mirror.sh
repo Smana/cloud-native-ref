@@ -139,7 +139,7 @@ for consumer in grafana headlamp flux-ui harbor openbao headlamp-proxy rooms-pro
     [ -n "$keys" ] || missing="${missing} ${consumer}:<no output>"
     while IFS= read -r k; do
         [ -z "$k" ] && continue
-        printf '%s\n' "${MIRRORED_FIELDS[@]}" | grep -qxF -- "$k" || missing="${missing} ${consumer}:${k}"
+        grep -qxF -- "$k" <<<"$(printf '%s\n' "${MIRRORED_FIELDS[@]}")" || missing="${missing} ${consumer}:${k}"
     done <<< "$keys"
 done
 [ -z "$missing" ] && ok "every field merge_secret writes is in MIRRORED_FIELDS" || bad "not in MIRRORED_FIELDS:${missing}"
