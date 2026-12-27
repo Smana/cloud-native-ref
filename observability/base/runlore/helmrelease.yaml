@@ -172,7 +172,7 @@ spec:
       # crashlooped on `field sweeps not found in type config.Curate`. Before this
       # bump the v0.13.0 chart was rendered with these exact values and the resulting
       # config replayed through the v0.13.0 binary's own config.Load: both pass.
-      # 0.21.0, in lockstep with the GitRepository's `tag: v0.21.0` (the chart rendered with
+      # 0.22.0, in lockstep with the GitRepository's `tag: v0.22.0` (the chart rendered with
       # these values replays through that binary's config.Load).
       #
       # This was "0.13.0" while the source had already moved to a COMMIT pin far
@@ -182,7 +182,7 @@ spec:
       # KnownFields(true), so a chart newer than its binary fails closed on a key
       # the binary has never heard of.
       repository: ghcr.io/smana/runlore
-      tag: "0.21.0"
+      tag: "0.22.0"
       pullPolicy: IfNotPresent
     serviceAccount:
       create: true
@@ -478,7 +478,8 @@ spec:
           ports:
             - port: 8082
               protocol: TCP
-        # Alertmanager, read once a fix is merged and once its soak ends (feature 14, RA14).
+        # Alertmanager, read when RunLore starts (sources.alertmanager.url), then once a fix is
+        # merged and once its soak ends (feature 14, RA14).
         # Namespace-only: no manifest in this repository confirms the operator's pod label
         # (`app.kubernetes.io/name: vmalertmanager` is a guess), so the port bounds it instead.
         - to:
@@ -503,7 +504,12 @@ spec:
       # turns that source on; its value is the source's own config. Enablement
       # moved here out of the old `triggers.<name>.enabled: true` flags.
       sources:
-        alertmanager: {}      # Alertmanager/VMAlert webhook source
+        # Alertmanager/VMAlert webhook source. With a url, RunLore also asks at start which
+        # alerts are firing, so a restart (a lost spot node) does not wait up to an hour for
+        # the route's repeat_interval. The receiver is the one in vm-common-helm-values-configmap.
+        alertmanager:
+          url: http://vmalertmanager-victoria-metrics-k8s-stack.observability.svc.cluster.local.:9093
+          receiver: runlore
         gitops:
           enabled: true       # also react to Flux Ready=False
       triggers:
