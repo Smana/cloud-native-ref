@@ -97,10 +97,12 @@ save() {
   fi
 }
 
-# Says once that a copy became readable after the restore gave up (a grant that arrived late).
-report() {
+# The bucket or its grant arrived after the restore gave up. No copy in it: saving is safe.
+# A copy: say once that a restart is needed to load it.
+recheck() {
   [ ! -f "$STATE/may-save" ] && [ ! -e "$STATE/told" ] || return 0
-  url=$(latest) && [ -n "$url" ] || return 0
+  url=$(latest) || return 0
+  if [ -z "$url" ]; then log "no saved ledger for $CLUSTER_NAME, saving is on"; allow; return; fi
   log "ERROR a saved ledger exists but was not restored: restart the pod to load it"
   : >"$STATE/told"
 }
@@ -109,5 +111,5 @@ case "$1" in
   restore) restore; exit 0 ;;
   save)
     trap 'save; exit 0' TERM INT
-    while :; do save; report; sleep "${INTERVAL:-300}" & wait $!; done ;;
+    while :; do save; recheck; sleep "${INTERVAL:-300}" & wait $!; done ;;
 esac

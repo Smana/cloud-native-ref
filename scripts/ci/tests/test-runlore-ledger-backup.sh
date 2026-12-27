@@ -144,6 +144,16 @@ for CLOUD in aws gcp; do
   ok "bucket readable later: still no upload" puts 0
   kill -TERM "$PID"; wait "$PID"
 
+  # The first cluster ever: the bucket is created next to RunLore, often after it.
+  fresh; : >"$D/fail-list"; run restore; echo a >"$L"
+  bg_save 0.1; sleep 0.5
+  ok "bucket created late: nothing saved while unknown" puts 0
+  rm "$D/fail-list"
+  ok "bucket created late: an empty bucket turns saving on" wait_for saved_is a
+  sleep 0.3; kill -TERM "$PID"; wait "$PID"
+  ok "bucket created late: the marker is gone" [ ! -e "$L.unrestored" ]
+  ok "bucket created late: saved once" puts 1
+
   fresh; run restore; : >"$D/fail-list"; echo a >"$L"
   bg_save 0.1; sleep 0.5; kill -TERM "$PID"; wait "$PID"
   ok "saving allowed: no restore report" logged 'was not restored' 0

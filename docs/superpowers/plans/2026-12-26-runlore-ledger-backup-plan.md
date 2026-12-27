@@ -26,6 +26,7 @@ Script: [`ledger-backup.sh`](../../../observability/base/runlore/scripts/ledger-
 | A failed restore leaves a marker, `outcomes.jsonl.unrestored`. While it is there, the next start restores again and puts the saved lines before the local ones | Otherwise the short ledger passes for a good one one restart later |
 | The sidecar never writes to the ledger. If it disappears or no longer starts like the last copy (a compaction `checkpoint` aside), the sidecar leaves the marker and stops saving | RunLore removes its whole catalog directory when a first git clone fails; a second writer on a live file can lose a line |
 | If a copy becomes readable after a failed restore, the sidecar says to restart the pod | On gcp-0 the grant and RunLore are applied together |
+| If the bucket becomes readable after a failed restore and holds no copy, saving turns on | On a first cluster the bucket is created next to RunLore, so the restore can run before it exists |
 | Neither container blocks RunLore: the restore is bounded to 60 s and exits 0, the sidecar never exits, and neither has a probe | A failing container would keep alerts from RunLore |
 | No delete permission | RunLore's pod must not be able to destroy the backup |
 

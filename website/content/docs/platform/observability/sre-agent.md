@@ -155,7 +155,7 @@ flowchart LR
 
 - While the bucket's state is unknown, nothing is uploaded. `ledger-backup: ERROR` in the logs says so.
 - After a failed restore, or a ledger lost on the volume, saving stays off until a pod restart restores
-  the saved history.
+  the saved history. If the bucket turns out to hold no copy, as on a first cluster, saving starts by itself.
 - Neither container stops RunLore from starting or running.
 
 ## The model and its cost
