@@ -22,7 +22,8 @@ afterwards that the alert stopped.
 **It is read-only on the cluster.** `rbac.allowActions: false` and the
 `actions` config block is omitted entirely, which means mode `off`. RunLore
 has no patch rights on Flux resources and no ability to change cluster state.
-Its own writes are pull requests and issues on its knowledge-base repository;
+Its own writes are pull requests and issues on its knowledge-base repository,
+and the [ledger backup](#the-ledger-backup) in its own bucket;
 a fix to this repository goes through Maku's gates and a pull request, never
 through RunLore. It investigates and reports; a human or a reviewed pull request
 still changes the cluster.
@@ -130,6 +131,33 @@ What you do with a draft decides what RunLore does next:
 | close it without a label | stays quiet about that cause for 90 days |
 | close it with `not-kb-worthy` | never proposes it again |
 
+### The ledger backup
+
+The ledger is copied to a bucket, so a cluster rebuild keeps RunLore's memory. Two containers in
+RunLore's pod do it (`observability/base/runlore/scripts/ledger-backup.sh`,
+[ADR-0068]({{< relref "/docs/decisions/0068-runlore-ledger-backup-sidecar.md" >}})):
+
+```mermaid
+flowchart LR
+  B[(Ledger bucket)] -->|no ledger on the volume| R[init: ledger-restore]
+  R --> V[(Volume)]
+  M[runlore] --> V
+  V --> S[sidecar: ledger-save]
+  S -->|every 5 min, and on stop| B
+```
+
+| | aws-0 | gcp-0 |
+|---|---|---|
+| Bucket | `<region>-ogenki-runlore-ledger` | `<project>-ogenki-runlore-ledger` |
+| Object | `<cluster>/outcomes.jsonl`, overwritten and versioned | one `<cluster>/outcomes-<time>.jsonl` per save; the newest is restored |
+| RunLore may | list, read and write that object | create and read in that bucket |
+| Old copies expire after | 30 days | 365 days |
+
+- While the bucket's state is unknown, nothing is uploaded. `ledger-backup: ERROR` in the logs says so.
+- After a failed restore, or a ledger lost on the volume, saving stays off until a pod restart restores
+  the saved history. If the bucket turns out to hold no copy, as on a first cluster, saving starts by itself.
+- Neither container stops RunLore from starting or running.
+
 ## The model and its cost
 
 GLM 5.2, reached over Z.ai's OpenAI-compatible API (`provider: openai` plus a
@@ -150,7 +178,7 @@ External Secret; no credential is ever inlined.
 | Image | `0.21.0-rc.2` — signed, multi-arch, SBOM-attested |
 | Workload | `StatefulSet`, `replicaCount: 1`: the outcome ledger and the factory soaks live on its volume, and a StatefulSet keeps its claim across restarts |
 | Storage | one RWO 1Gi PVC, via `volumeClaimTemplates` — platform default class (`gp3` on aws-0, `standard-rwo` on gcp-0) |
-| Identity | `aws-0`: EKS Pod Identity `xplane-runlore` bound to the `runlore` ServiceAccount. `gcp-0`: a `GCPWorkloadIdentity` claim (`observability/gcp-0/runlore/workloadidentity.yaml`) — a direct principal binding carrying viewer roles only |
+| Identity | `aws-0`: EKS Pod Identity `xplane-runlore` bound to the `runlore` ServiceAccount. `gcp-0`: a `GCPWorkloadIdentity` claim (`observability/gcp-0/runlore/workloadidentity.yaml`) — a direct principal binding: viewer roles on the project, create and read on the ledger bucket |
 | Per-cloud overlay | `observability/gcp-0/runlore/` patches only what differs: the cloud provider block, the network policy that reaches the GKE metadata server, and the identity |
 | Kustomization | `observability` |
 | Switch | On in Git on both clusters, so it runs on whichever is up. Turning it off is three lines that move together: the `runlore` entry in `observability/<cluster>/kustomization.yaml`, the Alertmanager route in `vm-common-helm-values-configmap.yaml`, and the two rule files in `vmrules/kustomization.yaml` (`RunloreAgentDown` is `absent()`-based and would fire forever) |

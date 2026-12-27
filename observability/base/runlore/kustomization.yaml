@@ -11,3 +11,15 @@ resources:
   - helm-values-configmap.yaml
   - helmrelease.yaml
   - httproute.yaml
+
+configMapGenerator:
+  - name: runlore-ledger-backup
+    files:
+      - scripts/ledger-backup.sh
+    options:
+      # A stable name: kustomize cannot rewrite it inside the HelmRelease's patch string.
+      # A changed script is picked up at the next pod start.
+      disableNameSuffixHash: true
+      annotations:
+        # The script's own ${VAR} would otherwise be replaced by Flux's postBuild.
+        kustomize.toolkit.fluxcd.io/substitute: disabled
