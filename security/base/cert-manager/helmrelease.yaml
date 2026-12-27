@@ -44,7 +44,23 @@ spec:
         enabled: true
 
     webhook:
-      replicaCount: 1
+      # Fail-closed: with no ready endpoint, every Certificate and Issuer is rejected, Flux
+      # dry-runs included. Two replicas on different nodes, so losing one node never
+      # empties the Service. The spread still schedules both on a one-node cluster.
+      replicaCount: 2
+      podDisruptionBudget:
+        enabled: true
+        minAvailable: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: ["pod-template-hash"]
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: cert-manager
+              app.kubernetes.io/component: webhook
       timeoutSeconds: 10
       containerSecurityContext:
         capabilities:
