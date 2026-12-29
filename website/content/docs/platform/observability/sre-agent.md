@@ -217,6 +217,8 @@ on some unrelated HelmRelease, far from the actual cause.
   button clicks; every request is HMAC-verified against the signing secret
   with a ±5 minute replay window. `/webhook/alertmanager`, `/metrics`,
   `/mcp` and `/actions/*` deliberately have no route and the gateway answers 404.
+  A Slack app has a single interactivity Request URL: point it at the cluster in
+  use, `https://runlore.<domain>/slack/interactions`, or its buttons do nothing.
 - **Ingress names its callers.** Left empty, the chart emits no `from:` at all
   and every pod in the cluster could post to the webhook. It is scoped instead:
 
