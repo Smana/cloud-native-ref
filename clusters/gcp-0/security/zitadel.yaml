@@ -39,10 +39,9 @@ metadata:
   name: zitadel
   namespace: flux-system
 spec:
-  # SUSPENDED: aws-0 hosts the identity provider (global.primary_cloud = "aws",
-  # ADR-0027). ZITADEL is a singleton -- two directories mean a grant says
-  # nothing without knowing which one issued it.
-  suspend: true
+  # ACTIVE: GCP is primary (global.primary_cloud = "gcp", ADR-0027), so this
+  # cluster hosts the one directory and aws-0's Kustomization is suspended.
+  suspend: false
   prune: true
   interval: 1m0s
   # 15m, as on aws-0 and for its measured reason: a two-instance restore from

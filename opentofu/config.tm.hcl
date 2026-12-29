@@ -53,9 +53,9 @@ globals {
   #
   # Enforced by ./scripts/ci/validate-idp-topology.sh.
   #
-  # "aws" again since 2026-12-20: aws-0 is bootstrapped for Agent Substrate live
-  # verification and hosts ZITADEL (restored from zitadel-pre-destroy).
-  primary_cloud = "aws"
+  # "gcp" again since 2026-12-29: aws-0 is torn down and gcp-0 runs alone,
+  # hosting ZITADEL (restored from zitadel-pre-destroy).
+  primary_cloud = "gcp"
 
   # Whether the GCP lane hosts the identity provider, derived once rather than
   # compared at each call site. Five sites need it -- deploy, preview, destroy

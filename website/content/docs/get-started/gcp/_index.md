@@ -12,7 +12,7 @@ and PKI, then Kubernetes — on GKE Standard with self-managed Cilium.
 **`gcp-0` is the live reference cluster.** GCP is the primary cloud
 (`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`), so `gcp-0` hosts ZITADEL,
 runs the AI platform and is the cluster [Maku](https://maku.build)'s factory
-works from (`factory: aws-0` in `.github/maku.yaml` currently owns this repository).
+works from (`factory: gcp-0` in `.github/maku.yaml` currently owns this repository).
 
 {{< callout type="info" >}}
 **One knob picks the cloud: `TM_CLOUD`.** It defaults to `aws`, so
@@ -275,8 +275,8 @@ TM_CLOUD=gcp TF_VAR_flux_git_ref='refs/heads/my-branch' \
 
 ## Single sign-on
 
-`aws-0` hosts ZITADEL (AWS is the primary cloud), restored from the
-`zitadel-pre-destroy` alias, and `gcp-0` consumes it; the deploy's last job registers the
+`gcp-0` hosts ZITADEL (GCP is the primary cloud), restored from the
+`zitadel-pre-destroy` alias; the deploy's last job registers the
 Google IdP and the OIDC clients. The seed must be the directory's newest generation, or the stored
 admin PAT and client ids no longer match it
 ([Restore a database]({{< relref "/docs/guides/restore-a-database.md" >}})). What is left by hand — granting yourself admin, the Google

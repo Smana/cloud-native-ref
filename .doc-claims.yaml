@@ -325,7 +325,7 @@ claims:
       is now one derived and one verified.
     source:
       file: opentofu/config.tm.hcl
-      must_contain: 'primary_cloud\s*=\s*"aws"'
+      must_contain: 'primary_cloud\s*=\s*"gcp"'
     pages:
       - website/content/docs/platform/foundations/cloud-support.md
       - website/content/docs/guides/migrate-the-identity-provider.md
@@ -567,7 +567,7 @@ claims:
           - "gcp-0's twin ships suspended"
           - "gcp-0's twin stays suspended"
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '\| `agent-platform` \(Maku\) \| on, fenced out \| on, and owns this repository \|'
+        must_contain: '\| `agent-platform` \(Maku\) \| on, and owns this repository \| on, fenced out \|'
 
   - id: agent-factory-fence-owner
     why: >-
@@ -582,20 +582,20 @@ claims:
       - path: clusters/AGENTS.md
         must_contain: '`factory: {value}`'
       - path: website/content/docs/platform/ai-platform/_index.md
-        must_contain: '(?s)\| Umbrella \| `gcp-0` \(warm standby\) \| `{value}` \(live\) \|.{0,1200}`factory: {value}`'
+        must_contain: '(?s)\| Umbrella \| `{value}` \(live\) \| `aws-0` \(warm standby\) \|.{0,1200}`factory: {value}`'
       - path: website/content/docs/platform/foundations/cloud-support.md
-        must_contain: '\| ✅ live — Maku''s factory for this repository runs here \| ✅ fenced out of this repository \|'
+        must_contain: '\| ✅ fenced out of this repository \| ✅ live — Maku''s factory for this repository runs here \|'
 
-  - id: primary-cloud-pages
+  - id: primary-cloud-gcp-pages
     why: >-
-      primary_cloud flipped back to "aws" on 2026-12-20 for aws-0 Agent
-      Substrate live verification. The AWS deploy page, the README quickstart
-      and ADR-0027's banner tell a reader which cloud to build; flipping
-      primary_cloud must force a look at them, or the AWS page keeps warning
-      against the configuration it ships.
+      primary_cloud flipped back to "gcp" on 2026-12-29 for gcp-0 live
+      testing. The AWS deploy page, the README quickstart and ADR-0027's banner
+      tell a reader which cloud to build; flipping primary_cloud must force a
+      look at them, or the AWS page keeps warning against the configuration it
+      ships.
     source:
       file: opentofu/config.tm.hcl
-      pattern: '\n\s*primary_cloud\s*=\s*"(aws)"'
+      pattern: '\n\s*primary_cloud\s*=\s*"(gcp)"'
     pages:
       - path: website/content/docs/get-started/aws/_index.md
         must_contain: 'primary_cloud = "{value}"'

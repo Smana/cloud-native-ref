@@ -37,7 +37,7 @@ and torn down afterwards.
 | Observability (VictoriaMetrics, Grafana, RunLore) | ✅ | ✅ same stack |
 | Tooling (Harbor) | ✅ | ✅ Harbor on GCS with Workload Identity |
 | Applications | ✅ | ✅ podinfo · basic · App Wizard · image-gallery (GCS through Workload Identity) |
-| [AI platform]({{< relref "/docs/platform/ai-platform" >}}): AI gateway, Maku | ✅ live — Maku's factory for this repository runs here | ✅ fenced out of this repository |
+| [AI platform]({{< relref "/docs/platform/ai-platform" >}}): AI gateway, Maku | ✅ fenced out of this repository | ✅ live — Maku's factory for this repository runs here |
 | Gemini on Vertex AI for the model gateway | ✅ through Workload Identity Federation, opt-in | ✅ through Workload Identity |
 | AI platform: GPU serving | ⏸️ opt-in, suspended | ⏸️ opt-in, suspended |
 | Flux extras (alerts, dashboards) | ✅ | ✅ minus `flux-previews` |
@@ -256,10 +256,9 @@ authenticate without an AWS cluster running. It is still one directory, hosted
 on the primary cloud. Only public DNS stays AWS-owned
 ([ADR-0019](../../decisions/0019-cross-cloud-dns-federation.md)).
 
-`gcp-0` does **not** take that opt-out today: AWS is the primary
-cloud ([ADR-0027](../../decisions/0027-primary-cloud-provider.md)) and `aws-0`
-hosts the one instance, restored from the `zitadel-pre-destroy` alias, while
-`gcp-0` consumes it. The opt-out exists for a GCP-only platform, where the
+`gcp-0` takes that opt-out today: `aws-0` is torn down, so GCP is the primary
+cloud ([ADR-0027](../../decisions/0027-primary-cloud-provider.md)) and `gcp-0`
+hosts the one instance, restored from the `zitadel-pre-destroy` alias. The
 singleton relocates rather than being duplicated — two clouds each running a
 directory is ruled out, since a grant means nothing without knowing which
 directory issued it.
@@ -268,8 +267,8 @@ Placement has two halves, and only one of them is typed:
 
 | Gate | Where | Value today |
 |---|---|---|
-| 1 · which URL consumers read | `deploy_identity_provider`, **derived** from `primary_cloud` in `opentofu/config.tm.hcl` | `false` on `gcp-0` |
-| 2 · whether an instance runs | `spec.suspend` in `clusters/gcp-0/security/zitadel.yaml` | `true` (`aws-0`: `false`) |
+| 1 · which URL consumers read | `deploy_identity_provider`, **derived** from `primary_cloud` in `opentofu/config.tm.hcl` | `true` on `gcp-0` |
+| 2 · whether an instance runs | `spec.suspend` in `clusters/gcp-0/security/zitadel.yaml` | `false` (`aws-0`: `true`) |
 
 Gate 1 cannot disagree with the declaration, because it is the declaration.
 Gate 2 is committed Flux state — Flux never reads Terramate globals — so it is
