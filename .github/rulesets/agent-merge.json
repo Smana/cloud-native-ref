@@ -8,7 +8,7 @@
         "refs/heads/main",
         "refs/heads/revert-*",
         "refs/heads/revert-*/**",
-        "refs/heads/maku/codify-*",
+        "refs/heads/maku/rules",
         "refs/heads/factory/promote-*"
       ],
       "exclude": []
