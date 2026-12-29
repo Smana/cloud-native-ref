@@ -13,14 +13,15 @@ what each one runs. Every stage below is an OpenTofu stack orchestrated by
 (`after` in its `stack.tm.hcl`), so Terramate always applies them in the right
 order even when you run one command that spans several stages.
 
-{{< callout type="info" >}}
-**The committed configuration is AWS-primary.**
-`primary_cloud = "aws"` in `opentofu/config.tm.hcl`, so `aws-0` hosts ZITADEL
+{{< callout type="warning" >}}
+**`aws-0` is torn down, and the committed configuration is GCP-primary.**
+`primary_cloud = "gcp"` in `opentofu/config.tm.hcl`, so `gcp-0` hosts ZITADEL
 (restored from the `zitadel-pre-destroy` alias) and
-`clusters/gcp-0/security/zitadel.yaml` is suspended. Moving the identity
-provider to another cloud is a migration —
+`clusters/aws-0/security/zitadel.yaml` is suspended; ADR-0027 does not support
+an AWS cluster beside a GCP primary. Rebuilding `aws-0` means moving the
+identity provider back first —
 [Migrate the identity provider]({{< relref "/docs/guides/migrate-the-identity-provider.md" >}}).
-[Maku](https://maku.build)'s factory is fenced to `aws-0` (`factory: aws-0`
+[Maku](https://maku.build)'s factory is fenced to `gcp-0` (`factory: gcp-0`
 in `.github/maku.yaml`).
 {{< /callout >}}
 
